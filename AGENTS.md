@@ -20,7 +20,10 @@ This repository is an AI skill project: `SKILL.md` at the root is the skill entr
 
 ```
 SKILL.md                   the skill (name: bardoro); the workflow an agent follows
+.claude-plugin/            plugin.json + marketplace.json: the repo root is a Claude Code plugin and its own marketplace
+install.sh                 human setup: .venv, packages, `bardoro` symlink in ~/.local/bin, then `bardoro check`
 scripts/
+  bardoro, bardoro.py      the `bardoro COMMAND` entry point for humans; maps commands to the scripts below
   epub_to_kokoro.py        main converter (resumable)
   find_unknown_words.py    unrecognised-word finder, exports .csv/.json/.py/.txt
   test_pronunciation.py    renders a word as written vs. respelled so it can be heard
@@ -46,6 +49,8 @@ tests/                     smoke_test.sh + fake_kokoro_server.py (no real TTS or
 
 ## Setup
 
+`./install.sh` does all of the following and adds the `bardoro` command. By hand:
+
 ```bash
 python -m venv .venv && source .venv/bin/activate
 python -m pip install -r scripts/requirements.txt   # also needs ffmpeg and ffprobe on PATH
@@ -67,6 +72,8 @@ python scripts/test_pronunciation.py --pronunciations some-book_work/words.csv -
 # Save a finished book's pronunciations for the next book in the series
 python scripts/update_glossary.py some-book_work/words.csv glossaries/<series>.csv
 ```
+
+Each of these also runs as `bardoro make ...`, `bardoro say ...`, `bardoro merge ...` (see `bardoro help`).
 
 Extra flags for the converter go after `--`, for example `-- --tempo 0.88 --voice am_onyx`.
 
@@ -112,8 +119,22 @@ unless the user asks, because full runs take a long time.
 - The workspace an agent runs in may not be able to reach the user's Kokoro server. If it cannot, prepare everything
   up to the final command and give the user the exact command to run, rather than retrying other routes.
 
-## Skill
+## Skill and plugin
 
 `SKILL.md` is the Claude skill `bardoro` and is the single source of truth. If workflow steps or flags change,
 update it in the same change. To install it, copy or symlink this directory into a skills folder (for example
 `~/.claude/skills/bardoro`) or zip it and upload it in Claude.
+
+The repository root is also a Claude Code plugin (`.claude-plugin/plugin.json`) and a marketplace that lists it
+(`.claude-plugin/marketplace.json`, `"source": "./"`). Users install it with `/plugin marketplace add rmayobre/bardoro`
+and `/plugin install bardoro@bardoro`; the skill loads as `bardoro:bardoro` because a plugin with `SKILL.md` at its
+root loads as a single skill. Keep these true (the smoke test checks most of them):
+
+- The `name` in `SKILL.md`, `plugin.json` and the marketplace entry stay the same.
+- `version` in `plugin.json`, `pyproject.toml` and `scripts/bardoro.py` stays in step. Users stay on a plugin
+  version until it changes, so bump all three when a change should reach plugin users.
+- No top-level `bin/` directory: claude.ai and Cowork refuse to install a plugin that has one. The human command lives
+  in `scripts/`.
+- Run `claude plugin validate .` after editing either manifest. The `CLAUDE.md at the plugin root` warning is expected
+  (it is for contributors, not plugin users).
+- New human-facing scripts get a `bardoro` subcommand in `scripts/bardoro.py` and a row in the README table.

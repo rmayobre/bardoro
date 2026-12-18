@@ -7,9 +7,12 @@ description: Turn an epub into a chaptered .m4b audiobook through a Kokoro-FastA
 
 Builds one chaptered `.m4b` from an epub through a Kokoro-FastAPI server, after fixing how invented names and unusual words are pronounced. This directory is the skill; all paths below are relative to it (see `AGENTS.md` for contributor notes).
 
+When this skill is installed as a Claude Code plugin (`/plugin install bardoro@bardoro`), its directory is the plugin's install folder, `${CLAUDE_PLUGIN_ROOT}`: run the scripts from there, but keep the user's epubs, glossaries and output in their own working directory.
+
 Skill layout:
 - `scripts/make-audiobook.sh EPUB SLUG [--glossary FILE]... [--output-dir DIR] [--list] [--url URL] [-- extra converter args]` is the two-phase wrapper. Phase 1 writes `<outdir>/SLUG_work/words.csv` and stops. Running it again does phase 2 and writes `<outdir>/SLUG.m4b`. `<outdir>` is the current directory unless `--output-dir` is given. `SLUG_work/` holds the working files (`words.csv`, `chapters/`, `convert.log`, `voice_settings.json`) and is kept after the run so fixes can be redone cheaply.
 - `scripts/find_unknown_words.py`, `scripts/epub_to_kokoro.py`, `scripts/test_pronunciation.py`, `scripts/update_glossary.py` are the underlying tools.
+- `scripts/bardoro COMMAND` is the same toolset behind one command for people at a terminal (`bardoro help`; `make`, `words`, `convert`, `say`, `merge`, `check`, ...). If the user has it installed, you may suggest it for commands they will run themselves.
 - `glossaries/<series>.csv` holds shared pronunciations (`word,pronunciation`); `<outdir>/SLUG_work/words.csv` holds one book's (`word,count,pronunciation`).
 - `voices/` holds voice profiles (JSON). Glossaries and voice profiles are looked up in two places: the user's current directory (`./glossaries`, `./voices`) first, then this skill's own folders. A local file wins over a shared one of the same name, and `--glossary NAME` / `--profile NAME` accept bare names. `python scripts/resources.py where` shows the folders searched.
 - The epub is looked for in the current directory and `./books` (a bare file name works; `python scripts/resources.py epubs` lists what is there).
@@ -41,7 +44,7 @@ Ask with AskUserQuestion (up to four questions per call; use a second call or pl
 ## 2. Check prerequisites
 
 - Run `python3 scripts/check_setup.py` (add `--url <url>` to test the server). It prints `ok` or `MISSING` per item and exits 1 if anything required is missing. It installs nothing.
-- If packages are missing, prefer an isolated environment in the skill folder: `python3 -m venv .venv && . .venv/bin/activate && python -m pip install -r scripts/requirements.txt && python scripts/check_setup.py` (`make-audiobook.sh` uses that `.venv` automatically). Only fall back to `--break-system-packages` if the user agrees. `ffmpeg`/`ffprobe` cannot come from pip: tell the user to install them (`apt install ffmpeg`, `brew install ffmpeg`).
+- If packages are missing, prefer an isolated environment in the skill folder: `python3 -m venv .venv && . .venv/bin/activate && python -m pip install -r scripts/requirements.txt && python scripts/check_setup.py` (`make-audiobook.sh` uses that `.venv` automatically). For a plugin install, do not create `.venv` inside the plugin folder (it is replaced on every update): create it in `${CLAUDE_PLUGIN_DATA}` or the user's working directory instead and run the scripts with that environment's `python` (both wrappers honour `PYTHON=/path/to/python`). If the user cloned the repository, `./install.sh` does all of this and adds the `bardoro` command. Only fall back to `--break-system-packages` if the user agrees. `ffmpeg`/`ffprobe` cannot come from pip: tell the user to install them (`apt install ffmpeg`, `brew install ffmpeg`).
 - Server reachability: `GET <url>/v1/audio/voices`. The workspace network is often restricted and a home-lab server may be unreachable. If the request is refused or times out, do not retry other routes. Prepare everything up to the final command and give the user the exact command to run where the server is reachable, or use a shell on their computer if one is linked.
 
 ## 3. Find the unknown words (phase 1)

@@ -47,6 +47,7 @@ fi
 if [ "${1:-}" = "--list-profiles" ]; then
   exec "$PY" "$TOOLS/voice_profiles.py" list
 fi
+case "${1:-}" in -h|--help) sed -n '2,34p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;; esac
 if [ $# -lt 2 ]; then sed -n '2,34p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 1; fi
 EPUB="$1"; SLUG="$2"; shift 2
 

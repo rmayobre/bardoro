@@ -14,6 +14,21 @@ Pronunciations are saved per book and per series, so the work carries over to th
 
 > Agent and contributor notes live in [AGENTS.md](AGENTS.md).
 
+## Quick start
+
+```bash
+git clone https://github.com/rmayobre/bardoro && cd bardoro
+./install.sh                                   # .venv + packages, puts `bardoro` in ~/.local/bin, checks ffmpeg
+export KOKORO_URL=https://your-kokoro-server
+
+bardoro make "Some Book.epub" some-book        # 1st run: writes some-book_work/words.csv; fill in respellings
+bardoro say --pronunciations some-book_work/words.csv --max 10 --fx   # optional: hear a few first
+bardoro make "Some Book.epub" some-book        # 2nd run: writes some-book.m4b
+```
+
+Prefer to let Claude do it? Install the plugin instead (see [Using it with Claude](#using-it-with-claude)):
+`/plugin marketplace add rmayobre/bardoro`, then `/plugin install bardoro@bardoro`.
+
 ## How it works
 
 ```
@@ -38,7 +53,12 @@ epub_to_kokoro.py  ◄───────────────────�
 
 ## Setup
 
-Use an isolated environment (`venv`, `uv` or `conda`) so nothing is installed into your global Python. One command
+**The easy way (macOS, Linux, WSL):** run `./install.sh` from this folder. It creates `.venv/` here, installs the
+packages into it, links the `bardoro` command into `~/.local/bin` (change with `--bin-dir DIR`, skip with
+`--no-link`), and runs `bardoro check`. It installs nothing else, and you can rerun it any time. To uninstall, delete
+`~/.local/bin/bardoro` and `.venv/`. If `~/.local/bin` is not on your `PATH` it prints the line to add.
+
+**By hand:** use an isolated environment (`venv`, `uv` or `conda`) so nothing is installed into your global Python. One command
 installs everything and then verifies it (run it from this folder; on Windows use `.venv\Scripts\activate` instead of
 `. .venv/bin/activate`):
 
@@ -63,7 +83,8 @@ source ~/.bashrc
 
 ## Making an audiobook
 
-The wrapper `scripts/make-audiobook.sh` works in two steps. Run the same command twice.
+The wrapper `scripts/make-audiobook.sh` works in two steps. Run the same command twice. (With the `bardoro` command
+installed, `bardoro make` is the same wrapper: replace `scripts/make-audiobook.sh` with `bardoro make` below.)
 
 ```bash
 cp "/path/to/Some Book.epub" books/
@@ -211,9 +232,33 @@ spoken at the start of the section.
 **Stray text.** Watermarks such as `OceanofPDF.com` are removed from every section before it is read, and are ignored by
 `find_unknown_words.py`. To strip another site's tag, add it to `STRAY_RE` at the top of `epub_to_kokoro.py`.
 
+## The `bardoro` command
+
+`bardoro` is one entry point for every script below, so you do not need to remember file names or activate the
+virtual environment (it uses this folder's `.venv` automatically). Everything after the command name is passed to the
+script unchanged, so `bardoro COMMAND --help` shows that command's flags, and the flags in [Tools](#tools) apply.
+
+| Command | Runs | What it does |
+|---|---|---|
+| `bardoro make EPUB SLUG [options]` | `make-audiobook.sh` | Two-step wrapper: find words, then convert |
+| `bardoro words EPUB` | `find_unknown_words.py` | List words a dictionary does not know |
+| `bardoro convert EPUB` | `epub_to_kokoro.py` | Convert an epub directly |
+| `bardoro say [WORD ...]` | `test_pronunciation.py` | Hear a word as written vs. respelled |
+| `bardoro test-glossary [FILE ...]` | `test_glossary.py` | Render a glossary into one audio file for review |
+| `bardoro review [DIR ...]` | `review_pronunciations.py` | Choose between clips; updates the glossary |
+| `bardoro merge SOURCE GLOSSARY` | `update_glossary.py` | Merge a book's `words.csv` into a series glossary |
+| `bardoro voices {list,show,new}` | `voice_profiles.py` | Manage voice profiles |
+| `bardoro play FILE` | `play_audio.py` | Play an audio file |
+| `bardoro check [--url URL]` | `check_setup.py` | Verify Python, packages, ffmpeg and the server |
+| `bardoro epubs` / `bardoro where` | `resources.py` | List epubs here and in `./books` / show the folders searched |
+
+`bardoro help` lists them and `bardoro --version` prints the version. Without installing, run `scripts/bardoro` from
+this folder. On Windows without WSL use `python scripts\bardoro.py COMMAND ...`; every command works there except
+`make`, which needs bash (run `words` and then `convert` instead).
+
 ## Tools
 
-Every script supports `--help`. All flags are listed here.
+Every script supports `--help`. All flags are listed here. Each one can also be run through `bardoro` (see above).
 
 ### `scripts/make-audiobook.sh EPUB SLUG [options] [-- converter flags]`
 
@@ -352,7 +397,9 @@ Merges a book's pronunciations, or a staging glossary, into a shared series glos
 
 ```
 SKILL.md          the Claude skill (entry point)
-scripts/            the scripts above, requirements.txt, check_setup.py
+.claude-plugin/    plugin.json and marketplace.json, so Claude Code can install the skill as a plugin
+install.sh        sets up .venv and the `bardoro` command
+scripts/          the scripts above, the `bardoro` command, requirements.txt, check_setup.py
 pyproject.toml    project metadata (python and package requirements) for uv and other tools
 glossaries/       shared pronunciations per series (tracked in git); ./glossaries in your working folder is searched first
 books/            your epubs (git-ignored)
@@ -388,7 +435,22 @@ Every script exits with status 0 on success and non-zero on any error, with the 
 
 `SKILL.md` (in the repo root) is a Claude skill that runs this whole workflow for you: it asks about the book and your
 server, finds the unusual words, researches pronunciations using what you tell it about the book, checks them with
-you, then runs the conversion. This directory is a standard skill folder: copy or symlink it to `~/.claude/skills/bardoro`, or zip it and upload it in Claude.
+you, then runs the conversion.
+
+**Claude Code plugin (recommended).** This repository is also a plugin marketplace. In Claude Code:
+
+```
+/plugin marketplace add rmayobre/bardoro
+/plugin install bardoro@bardoro
+```
+
+or, from a shell, `claude plugin marketplace add rmayobre/bardoro && claude plugin install bardoro@bardoro`. The skill
+then appears as `/bardoro:bardoro`, and Claude also picks it up when you ask for an audiobook. Update it with
+`/plugin marketplace update bardoro`. The plugin still needs Python, the packages and ffmpeg on your machine; ask
+Claude to run `check_setup.py`, or run `./install.sh` in a clone.
+
+**Plain skill folder.** Copy or symlink this directory to `~/.claude/skills/bardoro`, or zip it and upload it in
+Claude.
 
 ## Notes
 

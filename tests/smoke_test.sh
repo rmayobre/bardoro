@@ -227,7 +227,35 @@ python "$TMP/scripts/epub_to_kokoro.py" "$EPUB" --url "ftp://nope" --work "$TMP/
 grep -q "http://" "$TMP/url.err" || { echo "bad URL message missing"; exit 1; }
 python "$TMP/scripts/epub_to_kokoro.py" "$TMP/missing.epub" 2> "$TMP/miss.err" && { echo "missing epub must fail"; exit 1; } || true
 grep -q "Epub not found" "$TMP/miss.err"
-( cd "$TMP" && for m in deps resources voice_profiles epub_to_kokoro find_unknown_words test_glossary test_pronunciation review_pronunciations update_glossary; do
+( cd "$TMP" && for m in bardoro deps resources voice_profiles epub_to_kokoro find_unknown_words test_glossary test_pronunciation review_pronunciations update_glossary; do
     PYTHONPATH="$TMP/scripts" python -c "import $m" || exit 1; done )   # importing must not run anything
+
+echo "== bardoro command: help, dispatch, symlinked install, plugin manifests"
+B="$TMP/scripts/bardoro"
+"$B" help | grep -q "^  make " || { echo "bardoro help does not list make"; exit 1; }
+"$B" make --help | grep -q "Two-phase wrapper" || { echo "bardoro make --help failed"; exit 1; }
+"$B" words --help | grep -q -- "--out" || { echo "bardoro words did not reach find_unknown_words.py"; exit 1; }
+"$B" no-such-command >/dev/null 2>&1 && { echo "unknown command must fail"; exit 1; } || true
+mkdir -p "$TMP/bin" "$TMP/viacli"; ln -s "$B" "$TMP/bin/bardoro"
+(cd "$TMP/viacli" && "$TMP/bin/bardoro" make "$EPUB" cli >/dev/null 2>&1) || true
+test -f "$TMP/viacli/cli_work/words.csv" || { echo "bardoro make (through a symlink) did not run phase 1"; exit 1; }
+python - "$ROOT" <<'EOF6'
+import json, re, sys
+from pathlib import Path
+root = Path(sys.argv[1])
+market = json.loads((root / ".claude-plugin/marketplace.json").read_text())
+plugin = json.loads((root / ".claude-plugin/plugin.json").read_text())
+entry = {p["name"]: p for p in market["plugins"]}.get(plugin["name"])
+assert entry and entry["source"] == "./", "marketplace must list the plugin at the repository root"
+skill = re.search(r"^name:\s*(\S+)", (root / "SKILL.md").read_text(), re.M).group(1)
+assert skill == plugin["name"], f"SKILL.md name {skill} != plugin name {plugin['name']}"
+versions = {
+    "plugin.json": plugin["version"],
+    "pyproject.toml": re.search(r'^version\s*=\s*"([^"]+)"', (root / "pyproject.toml").read_text(), re.M).group(1),
+    "bardoro.py": re.search(r'^VERSION\s*=\s*"([^"]+)"', (root / "scripts/bardoro.py").read_text(), re.M).group(1),
+}
+assert len(set(versions.values())) == 1, f"versions differ: {versions}"
+assert not (root / "bin").exists(), "a top-level bin/ stops claude.ai from installing the plugin"
+EOF6
 
 echo "ALL OK"

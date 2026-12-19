@@ -64,20 +64,22 @@ mkdir -p "$TMP/elsewhere"
 "$W" "$EPUB" other --output-dir "$TMP/elsewhere" >/dev/null 2>&1 || true
 test -f "$TMP/elsewhere/other_work/words.csv" && ! test -e "$TMP/other_work" || { echo "--output-dir not honoured"; exit 1; }
 
-echo "== epub, glossaries and voices are found in the working directory as well as the skill folder"
-mkdir -p "$TMP/proj/books" "$TMP/proj/glossaries" "$TMP/proj/voices" "$TMP/scripts/../glossaries"
+echo "== epub, glossaries and voices are found in the working directory as well as the user / skill folder"
+mkdir -p "$TMP/proj/books" "$TMP/proj/glossaries" "$TMP/proj/voices" "$BARDORO_HOME/glossaries" "$TMP/glossaries"
 cp "$EPUB" "$TMP/proj/books/local.epub"
 printf 'word,pronunciation\nMishra,Local-ruh\n' > "$TMP/proj/glossaries/loc.csv"
-printf 'word,pronunciation\nMishra,Skill-ruh\nUrza,Er-zuh\n' > "$TMP/glossaries/shared.csv"
+printf 'word,pronunciation\nMishra,User-ruh\nUrza,Er-zuh\n' > "$BARDORO_HOME/glossaries/shared.csv"
+printf 'word,pronunciation\nMishra,Skill-ruh\n' > "$TMP/glossaries/skillonly.csv"   # the skill folder is no longer searched
 mkdir -p "$TMP/voices"; printf '{"voice": "skill_voice"}\n' > "$TMP/voices/test.json"   # shared profile
 printf '{"voice": "local_voice"}\n' > "$TMP/proj/voices/test.json"          # same name as the skill's "test": local wins
 (cd "$TMP/proj" && "$W" local smoke2 --glossary loc --glossary shared >/dev/null 2>&1 || true)
 test -f "$TMP/proj/smoke2_work/words.csv" || { echo "epub not found by bare name in ./books"; exit 1; }
 (cd "$TMP/proj" && python "$TMP/scripts/resources.py" glossary loc | grep -q "proj/glossaries/loc.csv") || { echo "local glossary not found"; exit 1; }
-(cd "$TMP/proj" && python "$TMP/scripts/resources.py" glossary shared | grep -q "$TMP/glossaries/shared.csv") || { echo "skill glossary not found"; exit 1; }
+(cd "$TMP/proj" && python "$TMP/scripts/resources.py" glossary shared | grep -q "$BARDORO_HOME/glossaries/shared.csv") || { echo "user glossary not found"; exit 1; }
+(cd "$TMP/proj" && python "$TMP/scripts/resources.py" glossary skillonly >/dev/null) && { echo "the skill's glossaries/ must not be searched"; exit 1; } || true
 (cd "$TMP/proj" && python "$TMP/scripts/voice_profiles.py" show test | grep -q local_voice) || { echo "local voice profile did not win"; exit 1; }
 (cd "$TMP/proj" && python "$TMP/scripts/voice_profiles.py" list | grep -q "^test: voice local_voice") || { echo "voice list wrong"; exit 1; }
-(cd "$TMP/proj" && python "$TMP/scripts/test_glossary.py" --list | grep -q "shared") || { echo "test_glossary does not see skill glossaries"; exit 1; }
+(cd "$TMP/proj" && python "$TMP/scripts/test_glossary.py" --list | grep -q "shared") || { echo "test_glossary does not see user glossaries"; exit 1; }
 
 echo "== a book started before the rename (names.csv) is migrated, not regenerated"
 mv "$TMP/smoke_work/words.csv" "$TMP/smoke_work/names.csv"
@@ -231,24 +233,22 @@ grep -q "Epub not found" "$TMP/miss.err"
 ( cd "$TMP" && for m in bardoro deps resources voice_profiles epub_to_kokoro find_unknown_words test_glossary test_pronunciation review_pronunciations update_glossary; do
     PYTHONPATH="$TMP/scripts" python -c "import $m" || exit 1; done )   # importing must not run anything
 
-echo "== user glossary folder: searched between ./glossaries and the skill's, written with --user"
+echo "== user glossary folder: searched after ./glossaries, written with --user"
 export BARDORO_HOME="$TMP/userhome"
-UG="$BARDORO_HOME/glossaries"; mkdir -p "$UG" "$TMP/ug"
+UG="$BARDORO_HOME/glossaries"; mkdir -p "$UG" "$TMP/ug/glossaries"
 [ "$(python "$TMP/scripts/resources.py" user)" = "$UG" ] || { echo "BARDORO_HOME not honoured"; exit 1; }
-printf 'word,pronunciation\nMishra,User-ruh\n' > "$UG/shared.csv"            # same name as the skill's shared.csv
-(cd "$TMP/ug" && python "$TMP/scripts/resources.py" glossary shared | grep -q "$UG/shared.csv") || { echo "user glossary should beat the skill's"; exit 1; }
-(cd "$TMP/proj" && python "$TMP/scripts/resources.py" glossary loc | grep -q "proj/glossaries/loc.csv") || { echo "local glossary should beat the user's"; exit 1; }
-(cd "$TMP/ug" && python "$TMP/scripts/test_glossary.py" --list | grep -q "User-ruh") || { echo "test_glossary does not see user glossaries"; exit 1; }
+printf 'word,pronunciation\nMishra,User-ruh\n' > "$UG/series.csv"
+printf 'word,pronunciation\nMishra,Local-ruh\nUrza,Er-zuh\n' > "$TMP/ug/glossaries/series.csv"
+(cd "$TMP/ug" && python "$TMP/scripts/resources.py" glossary series | grep -q "ug/glossaries/series.csv") || { echo "local glossary should beat the user's"; exit 1; }
+(cd "$TMP" && python "$TMP/scripts/resources.py" glossary series | grep -q "$UG/series.csv") || { echo "user glossary not found"; exit 1; }
+(cd "$TMP" && python "$TMP/scripts/test_glossary.py" --list | grep -q "User-ruh") || { echo "test_glossary does not see user glossaries"; exit 1; }
 printf 'word,pronunciation\nKroog,Kroo-g\n' > "$TMP/book.csv"
-cp "$TMP/glossaries/shared.csv" "$TMP/shared.before"
 (cd "$TMP/ug" && python "$TMP/scripts/update_glossary.py" "$TMP/book.csv" newseries --user >/dev/null)
 grep -q "^Kroog,Kroo-g$" "$UG/newseries.csv" && ! test -e "$TMP/ug/glossaries/newseries.csv" || { echo "--user did not write to the user folder"; exit 1; }
-rm "$UG/shared.csv"
-(cd "$TMP/ug" && python "$TMP/scripts/update_glossary.py" "$TMP/book.csv" shared --user >/dev/null)
-grep -q "^Urza,Er-zuh$" "$UG/shared.csv" && grep -q "^Kroog,Kroo-g$" "$UG/shared.csv" || { echo "--user should start from the skill's glossary"; exit 1; }
-cmp -s "$TMP/shared.before" "$TMP/glossaries/shared.csv" || { echo "--user must not modify the skill's glossary"; exit 1; }
-(cd "$TMP/ug" && python "$TMP/scripts/update_glossary.py" "$TMP/book.csv" "$TMP/glossaries/shared.csv" --dry-run > "$TMP/ug.out" 2>&1)
-grep -q "ships with the skill" "$TMP/ug.out" || { echo "no warning when editing a skill glossary"; exit 1; }
+rm "$UG/series.csv"; cp "$TMP/ug/glossaries/series.csv" "$TMP/series.before"
+(cd "$TMP/ug" && python "$TMP/scripts/update_glossary.py" "$TMP/book.csv" series --user >/dev/null)
+grep -q "^Urza,Er-zuh$" "$UG/series.csv" && grep -q "^Kroog,Kroo-g$" "$UG/series.csv" || { echo "--user should start from the local glossary"; exit 1; }
+cmp -s "$TMP/series.before" "$TMP/ug/glossaries/series.csv" || { echo "--user must not modify the local glossary"; exit 1; }
 (cd "$TMP/ug" && "$TMP/scripts/bardoro" user-dir | grep -q "$UG") || { echo "bardoro user-dir failed"; exit 1; }
 export BARDORO_HOME="$TMP/no-user-glossaries"
 
@@ -278,6 +278,7 @@ versions = {
 }
 assert len(set(versions.values())) == 1, f"versions differ: {versions}"
 assert not (root / "bin").exists(), "a top-level bin/ stops claude.ai from installing the plugin"
+assert not (root / "glossaries").exists(), "glossaries are not shipped with the skill (users keep their own)"
 EOF6
 
 echo "ALL OK"

@@ -13,8 +13,8 @@ Skill layout:
 - `scripts/make-audiobook.sh EPUB SLUG [--glossary FILE]... [--output-dir DIR] [--list] [--url URL] [-- extra converter args]` is the two-phase wrapper. Phase 1 writes `<outdir>/SLUG_work/words.csv` and stops. Running it again does phase 2 and writes `<outdir>/SLUG.m4b`. `<outdir>` is the current directory unless `--output-dir` is given. `SLUG_work/` holds the working files (`words.csv`, `chapters/`, `convert.log`, `voice_settings.json`) and is kept after the run so fixes can be redone cheaply.
 - `scripts/find_unknown_words.py`, `scripts/epub_to_kokoro.py`, `scripts/test_pronunciation.py`, `scripts/update_glossary.py` are the underlying tools.
 - `scripts/bardoro COMMAND` is the same toolset behind one command for people at a terminal (`bardoro help`; `make`, `words`, `convert`, `say`, `merge`, `check`, ...). If the user has it installed, you may suggest it for commands they will run themselves.
-- `glossaries/<series>.csv` holds shared pronunciations (`word,pronunciation`); `<outdir>/SLUG_work/words.csv` holds one book's (`word,count,pronunciation`).
-- `voices/` holds voice profiles (JSON). Glossaries are looked up in three places, first match wins: the user's current directory (`./glossaries`), the user glossary folder (`python scripts/resources.py user`; default `~/.local/share/bardoro/glossaries`, outside the skill, shared by all their projects and kept across plugin updates), then this skill's own `glossaries/`. Voice profiles are looked up in `./voices`, then the skill's `voices/`. `--glossary NAME` / `--profile NAME` accept bare names. `python scripts/resources.py where` shows the folders searched.
+- A series glossary `<series>.csv` holds shared pronunciations (`word,pronunciation`); `<outdir>/SLUG_work/words.csv` holds one book's (`word,count,pronunciation`). No glossaries ship with this skill: the user builds their own or downloads a set into one of their folders.
+- `voices/` holds voice profiles (JSON). Glossaries are looked up in two places, first match wins: the user's current directory (`./glossaries`), then the user glossary folder (`python scripts/resources.py user`; default `~/.local/share/bardoro/glossaries`, outside the skill, shared by all their projects and kept across plugin updates). Voice profiles are looked up in `./voices`, then the skill's `voices/`. `--glossary NAME` / `--profile NAME` accept bare names. `python scripts/resources.py where` shows the folders searched.
 - The epub is looked for in the current directory and `./books` (a bare file name works; `python scripts/resources.py epubs` lists what is there).
 - `tests/smoke_test.sh` checks the toolchain against a fake server.
 
@@ -33,7 +33,7 @@ Ask with AskUserQuestion (up to four questions per call; use a second call or pl
 - Pronunciations the user already knows, and any official audiobook, wiki or glossary they trust.
 - Accent preference for names, if it matters.
 - Anything to skip or treat specially.
-- Whether a series glossary already exists to reuse: list `./glossaries`, the user glossary folder and the skill's `glossaries/` (`python scripts/test_glossary.py --list` or `ls`) and offer the match. Mention which one is local, which is the user's and which is shared.
+- Whether a series glossary already exists to reuse: list `./glossaries` and the user glossary folder (`python scripts/test_glossary.py --list` or `ls`) and offer the match. Mention which one is local and which is the user's. If there is none, say so; the user may have a downloaded glossary to put in their user folder.
 
 **Settings, offering defaults** (accept "defaults"):
 - Voice profile: list them with `python scripts/voice_profiles.py list` (shows local and shared ones; new profiles are saved to `./voices`, or the skill's with `--shared`) and pass `--profile NAME` to the wrapper (a profile is a JSON file in `voices/`; flags override it). Without one, the built-in defaults below apply.
@@ -101,7 +101,7 @@ scripts/make-audiobook.sh "<epub>" <slug> --glossary glossaries/<series>.csv --u
 
 - Send the finished `.m4b` and the final `words.csv` with SendUserFile. If the file is too large to send, say where it is.
 - Tell the user where the working files are (`<outdir>/<slug>_work/`) and keep them: if they are unhappy with the result, change `words.csv`, delete just the affected `chapters/chapter_XX.flac` files, and rerun the same command; every other chapter is reused.
-- Offer to save the new pronunciations for the next book in the series. Ask whether they belong to this project (`python scripts/update_glossary.py <slug>_work/words.csv glossaries/<series>.csv`) or to all of the user's projects (`python scripts/update_glossary.py <slug>_work/words.csv <series> --user`, which writes to the user glossary folder and starts from the shipped glossary of that name if there is one). With a plugin install, recommend `--user` over editing the skill's own glossaries.
+- Offer to save the new pronunciations for the next book in the series. Ask whether they belong to this project (`python scripts/update_glossary.py <slug>_work/words.csv glossaries/<series>.csv`) or to all of the user's projects (`python scripts/update_glossary.py <slug>_work/words.csv <series> --user`, which writes to the user glossary folder). Never save glossaries into the skill or plugin folder.
 - Summarize in two or three lines: sections read, pronunciations applied, and any words left uncertain.
 - End with a "Sources:" list of the pages used to confirm pronunciations, as markdown links.
 

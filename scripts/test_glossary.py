@@ -7,7 +7,7 @@ deep-voice processing as a real run), then joins the clips into ONE review file 
 plus a timestamped index so you can jump to a word and note which ones sound wrong.
 
 Usage:
-  python test_glossary.py                                  # every glossary in ./glossaries, your user glossaries, the skill's
+  python test_glossary.py                                  # every glossary in ./glossaries and your user folder
   python test_glossary.py ../glossaries/warcraft.csv       # one glossary
   python test_glossary.py warcraft --words Jaina Muradin   # a glossary by name, only some words
   python test_glossary.py warcraft --respelled-only        # skip the "as written" clip of each pair
@@ -48,7 +48,7 @@ PAUSE_BETWEEN = 1.4  # seconds between words
 
 
 def resolve_glossary(arg):
-    """Accept a path, or a bare name such as 'warcraft' (looked up in ./glossaries, your user glossaries, then the skill's glossaries/)."""
+    """Accept a path, or a bare name such as 'warcraft' (looked up in ./glossaries, then your user glossary folder)."""
     found = resources.find_glossary(arg)
     if found:
         return found
@@ -151,7 +151,7 @@ def test_glossary(path, args):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("glossaries", nargs="*", metavar="GLOSSARY",
-                    help="glossary file or bare name (default: every glossary in ./glossaries, your user glossaries and the skill's glossaries/)")
+                    help="glossary file or bare name (default: every glossary in ./glossaries and your user glossary folder)")
     ap.add_argument("--words", nargs="+", metavar="WORD", help="only test these words")
     ap.add_argument("--max", type=int, default=0, help="test at most this many entries (default: all)")
     ap.add_argument("--start", type=int, default=0, help="skip the first N entries")

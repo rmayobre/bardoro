@@ -33,16 +33,16 @@ scripts/
   voice_profiles.py        voice profile loader/CLI (voices/*.json); shared by the converter and test scripts
   deps.py                  startup checks: friendly errors for missing packages, ffmpeg and old Python
   check_setup.py           verifies the install (Python 3.9+, packages, ffmpeg/ffprobe, optionally the server)
-  resources.py             finds glossaries, voices and epubs in the working directory and the skill folder
+  resources.py             finds glossaries (./ then user folder), voices (./ then skill) and epubs
   update_glossary.py       merges a book's pronunciations into a shared series glossary
   make-audiobook.sh        two-phase wrapper tying the above together
   requirements.txt         Python dependencies (ffmpeg/ffprobe come from the OS)
 voices/                    shared voice profiles, one JSON per voice (tracked); chosen with --profile NAME
-glossaries/                shared pronunciations per series (tracked), e.g. magic-the-gathering.csv
-                           (both are also read from ./voices and ./glossaries in the working directory, which win;
-                            glossaries also from the user folder ~/.local/share/bardoro/glossaries or
-                            $BARDORO_HOME/glossaries, between the two; scripts/resources.py does the lookup, and the
-                            epub is found in . or ./books)
+                           (also read from ./voices in the working directory, which wins)
+(no glossaries/)           glossaries are NOT shipped: they are read from ./glossaries in the working directory, then
+                           the user folder ~/.local/share/bardoro/glossaries ($BARDORO_HOME/glossaries); a public set
+                           is meant to live in its own repository. scripts/resources.py does the lookup, and the epub
+                           is found in . or ./books
 books/                     source epubs (git-ignored; copyrighted)
 <outdir>/<slug>.m4b      finished audiobook; <outdir> is the current directory or --output-dir (git-ignored)
 <outdir>/<slug>_work/    per book: words.csv (TRACKED), chapters/, convert.log (kept so chapters can be redone)
@@ -111,8 +111,9 @@ unless the user asks, because full runs take a long time.
   trusted wikis; mark anything uncertain and ask. Leave `pronunciation` blank for words that already sound right.
 - Ask for the Kokoro URL and any book context instead of assuming. Do not hardcode a server URL in committed files;
   it comes from `KOKORO_URL` or `--url`.
-- Do not commit epubs or generated audio (`.gitignore` covers them). Do commit `<slug>_work/words.csv` and
-  glossaries; that is the reusable work.
+- Do not commit epubs or generated audio (`.gitignore` covers them). Do commit `<slug>_work/words.csv`; that is the
+  reusable work. Do not add glossaries to this repository: they belong in the user's own folders (or a separate
+  glossary repository).
 - Standard library first: add a third-party package only when it clearly saves a lot of code. Declare it in
   `scripts/requirements.txt` AND `pyproject.toml` (lower bound plus `<next major`) and import it lazily through
   `deps.require()` so a missing package gives an install hint, not a traceback. Keep code Python 3.9 compatible.

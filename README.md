@@ -139,7 +139,7 @@ New pronunciations only affect chapters generated afterwards. To redo a chapter,
 
 ### Maintaining one glossary for a series
 
-Books in the same universe share names, so keep **one main glossary per series** in `glossaries/` and feed each new
+Books in the same universe share names, so keep **one main glossary per series** (in `./glossaries` or your user glossary folder, see below) and feed each new
 book into it. New respellings are easiest to trust if they go into a small per-book *staging* glossary first, get
 reviewed by ear, and only then are merged into the main one. This is the workflow used for Magic: The Gathering
 (`magic-the-gathering.csv`, with staging glossaries such as `magic-the-gathering-bloodlines.csv`):
@@ -174,14 +174,15 @@ merging several of them rarely clashes.
 
 ### Where glossaries live
 
-A bare glossary name such as `magic-the-gathering` (for `--glossary`, `test_glossary.py`, `review_pronunciations.py`
-and `update_glossary.py`) is looked up in three folders, and the first match wins:
+No glossaries ship with Bardoro: you build your own from your books, or download a shared set and drop the `.csv`
+files into one of these folders. A bare glossary name such as `magic-the-gathering` (for `--glossary`,
+`test_glossary.py`, `review_pronunciations.py` and `update_glossary.py`) is looked up in two folders, and the first
+match wins:
 
 | Folder | Scope | Notes |
 |---|---|---|
 | `./glossaries` | This project | The folder you run the command from. A new glossary made by name goes here. |
 | Your user glossary folder | Every project on this machine | `~/.local/share/bardoro/glossaries` (`$XDG_DATA_HOME/bardoro/glossaries` if set, `%APPDATA%\bardoro\glossaries` on Windows, or `$BARDORO_HOME/glossaries`). It is outside the skill, so plugin updates and fresh copies never touch it. `bardoro user-dir` prints it. |
-| `glossaries/` in the skill | Ships with Bardoro | `magic-the-gathering.csv` and `warcraft.csv`. With the Claude Code plugin this folder is replaced on every update, so don't keep your own edits here. |
 
 To keep a series glossary for all your projects, save to the user folder with `--user`:
 
@@ -189,9 +190,8 @@ To keep a series glossary for all your projects, save to the user folder with `-
 bardoro merge some-book_work/words.csv magic-the-gathering --user
 ```
 
-The first time, this starts from the shipped `magic-the-gathering.csv` and writes your copy to the user folder. From
-then on, your copy is the one found by name. `update_glossary.py` warns if you are about to edit a glossary inside the
-skill folder. `bardoro where` lists the folders in search order.
+If only `./glossaries` has a glossary of that name, `--user` starts from it and leaves it unchanged. `bardoro where`
+lists the folders in search order. Glossaries are never kept in the skill or plugin folder, which updates replace.
 
 **Which file wins** (the order matters):
 
@@ -347,13 +347,13 @@ pronunciation files.
 
 ### `scripts/test_glossary.py [GLOSSARY ...]`
 
-Renders every entry of the glossaries (default: all of `glossaries/*.csv`) as written and respelled, and joins the
+Renders every entry of the glossaries (default: every `.csv` in `./glossaries` and your user glossary folder) as written and respelled, and joins the
 clips into one review file per glossary with a timestamped index, so you can listen straight through and note the
 respellings that sound wrong. Clips are reused on reruns; a changed respelling gets a new clip.
 
 | Flag | Meaning |
 |---|---|
-| `GLOSSARY` | A glossary path or bare name such as `warcraft`. Default: every `glossaries/*.csv`. |
+| `GLOSSARY` | A glossary path or bare name such as `warcraft`. Default: every glossary in `./glossaries` and your user glossary folder. |
 | `--words WORD...` | Only test these words. |
 | `--max N`, `--start N` | Test N entries, skipping the first `--start`. |
 | `--respelled-only` | Skip the as-written clip. |
@@ -423,7 +423,6 @@ SKILL.md          the Claude skill (entry point)
 install.sh        sets up .venv and the `bardoro` command
 scripts/          the scripts above, the `bardoro` command, requirements.txt, check_setup.py
 pyproject.toml    project metadata (python and package requirements) for uv and other tools
-glossaries/       shared pronunciations per series (tracked in git); ./glossaries and your user glossary folder are searched first
 books/            your epubs (git-ignored)
 <slug>.m4b          written to the current directory (or --output-dir), git-ignored
 <slug>_work/      words.csv (tracked), chapters/ and logs, next to the .m4b (keep it to redo chapters)

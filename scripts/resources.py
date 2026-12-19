@@ -1,16 +1,10 @@
 """
-Find glossaries, voice profiles and epubs. Glossaries are looked up in three places, voice profiles in two:
+Find glossaries, voice profiles and epubs. The current directory is always searched first, so a local file wins.
 
-  1. the current directory (yours, per project):        ./glossaries, ./voices
-  2. your user glossary folder (glossaries only):       $BARDORO_HOME/glossaries, default ~/.local/share/bardoro/
-                                                        glossaries ($XDG_DATA_HOME/bardoro if set; %APPDATA%\\bardoro
-                                                        on Windows). It lives outside the skill, so it survives plugin
-                                                        updates and is shared by every project.
-  3. the skill directory (ships with the skill):        <skill>/glossaries, <skill>/voices
-
-Earlier places win, so a local file overrides a user one, which overrides a shared one with the same name.
-
-  glossaries   ./glossaries/NAME.csv, then <user>/glossaries/NAME.csv, then <skill>/glossaries/NAME.csv (or any path)
+  glossaries   ./glossaries/NAME.csv, then your user glossary folder <user>/glossaries/NAME.csv (or any path).
+               <user> is $BARDORO_HOME, else $XDG_DATA_HOME/bardoro or ~/.local/share/bardoro (%APPDATA%\\bardoro on
+               Windows). It lives outside the skill, so plugin updates never touch it, and every project shares it.
+               No glossaries ship with the skill: download or build your own and put them in either folder.
   voices       ./voices/NAME.json,    then <skill>/voices/NAME.json      (or any path to a .json file)
   epubs        the path as given, then ./NAME, ./NAME.epub, ./books/NAME, ./books/NAME.epub
 
@@ -74,13 +68,10 @@ def user_glossaries():
     return user_dir() / "glossaries"
 
 
-USER_KINDS = ("glossaries",)  # kinds that also have a folder in user_dir()
-
-
 def search_dirs(kind):
-    """[./kind, <user>/kind (glossaries only), <skill>/kind] with duplicates removed."""
+    """Glossaries: [./glossaries, <user>/glossaries]. Voices: [./voices, <skill>/voices]. Duplicates removed."""
     out, seen = [], set()
-    for base in [Path.cwd()] + ([user_dir()] if kind in USER_KINDS else []) + [SKILL_DIR]:
+    for base in (Path.cwd(), user_dir() if kind == "glossaries" else SKILL_DIR):
         d = (base / kind).resolve()
         if d not in seen:
             seen.add(d)

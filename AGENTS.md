@@ -40,7 +40,9 @@ scripts/
 voices/                    shared voice profiles, one JSON per voice (tracked); chosen with --profile NAME
 glossaries/                shared pronunciations per series (tracked), e.g. magic-the-gathering.csv
                            (both are also read from ./voices and ./glossaries in the working directory, which win;
-                            scripts/resources.py does the lookup, and the epub is found in . or ./books)
+                            glossaries also from the user folder ~/.local/share/bardoro/glossaries or
+                            $BARDORO_HOME/glossaries, between the two; scripts/resources.py does the lookup, and the
+                            epub is found in . or ./books)
 books/                     source epubs (git-ignored; copyrighted)
 <outdir>/<slug>.m4b      finished audiobook; <outdir> is the current directory or --output-dir (git-ignored)
 <outdir>/<slug>_work/    per book: words.csv (TRACKED), chapters/, convert.log (kept so chapters can be redone)
@@ -133,6 +135,8 @@ root loads as a single skill. Keep these true (the smoke test checks most of the
 - The `name` in `SKILL.md`, `plugin.json` and the marketplace entry stay the same.
 - `version` in `plugin.json`, `pyproject.toml` and `scripts/bardoro.py` stays in step. Users stay on a plugin
   version until it changes, so bump all three when a change should reach plugin users.
+- Never write user data into the skill folder by default: a plugin update replaces it. User-wide glossaries go in
+  `resources.user_glossaries()` (`update_glossary.py --user`).
 - No top-level `bin/` directory: claude.ai and Cowork refuse to install a plugin that has one. The human command lives
   in `scripts/`.
 - Run `claude plugin validate .` after editing either manifest. The `CLAUDE.md at the plugin root` warning is expected

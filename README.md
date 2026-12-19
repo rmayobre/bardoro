@@ -172,6 +172,27 @@ python scripts/update_glossary.py glossaries/magic-the-gathering-bloodlines.csv 
 Repeat steps 2 to 5 for each further book. Because every staging glossary only holds words the main one lacks,
 merging several of them rarely clashes.
 
+### Where glossaries live
+
+A bare glossary name such as `magic-the-gathering` (for `--glossary`, `test_glossary.py`, `review_pronunciations.py`
+and `update_glossary.py`) is looked up in three folders, and the first match wins:
+
+| Folder | Scope | Notes |
+|---|---|---|
+| `./glossaries` | This project | The folder you run the command from. A new glossary made by name goes here. |
+| Your user glossary folder | Every project on this machine | `~/.local/share/bardoro/glossaries` (`$XDG_DATA_HOME/bardoro/glossaries` if set, `%APPDATA%\bardoro\glossaries` on Windows, or `$BARDORO_HOME/glossaries`). It is outside the skill, so plugin updates and fresh copies never touch it. `bardoro user-dir` prints it. |
+| `glossaries/` in the skill | Ships with Bardoro | `magic-the-gathering.csv` and `warcraft.csv`. With the Claude Code plugin this folder is replaced on every update, so don't keep your own edits here. |
+
+To keep a series glossary for all your projects, save to the user folder with `--user`:
+
+```bash
+bardoro merge some-book_work/words.csv magic-the-gathering --user
+```
+
+The first time, this starts from the shipped `magic-the-gathering.csv` and writes your copy to the user folder. From
+then on, your copy is the one found by name. `update_glossary.py` warns if you are about to edit a glossary inside the
+skill folder. `bardoro where` lists the folders in search order.
+
 **Which file wins** (the order matters):
 
 | Situation | Rule |
@@ -251,6 +272,7 @@ script unchanged, so `bardoro COMMAND --help` shows that command's flags, and th
 | `bardoro play FILE` | `play_audio.py` | Play an audio file |
 | `bardoro check [--url URL]` | `check_setup.py` | Verify Python, packages, ffmpeg and the server |
 | `bardoro epubs` / `bardoro where` | `resources.py` | List epubs here and in `./books` / show the folders searched |
+| `bardoro user-dir` | `resources.py` | Print your user glossary folder (see [Where glossaries live](#where-glossaries-live)) |
 
 `bardoro help` lists them and `bardoro --version` prints the version. Without installing, run `scripts/bardoro` from
 this folder. On Windows without WSL use `python scripts\bardoro.py COMMAND ...`; every command works there except
@@ -401,7 +423,7 @@ SKILL.md          the Claude skill (entry point)
 install.sh        sets up .venv and the `bardoro` command
 scripts/          the scripts above, the `bardoro` command, requirements.txt, check_setup.py
 pyproject.toml    project metadata (python and package requirements) for uv and other tools
-glossaries/       shared pronunciations per series (tracked in git); ./glossaries in your working folder is searched first
+glossaries/       shared pronunciations per series (tracked in git); ./glossaries and your user glossary folder are searched first
 books/            your epubs (git-ignored)
 <slug>.m4b          written to the current directory (or --output-dir), git-ignored
 <slug>_work/      words.csv (tracked), chapters/ and logs, next to the .m4b (keep it to redo chapters)
@@ -446,7 +468,7 @@ you, then runs the conversion.
 
 or, from a shell, `claude plugin marketplace add rmayobre/bardoro && claude plugin install bardoro@bardoro`. The skill
 then appears as `/bardoro:bardoro`, and Claude also picks it up when you ask for an audiobook. Update it with
-`/plugin marketplace update bardoro`. The plugin still needs Python, the packages and ffmpeg on your machine; ask
+`/plugin marketplace update bardoro`. Keep your own glossaries in `./glossaries` or your user glossary folder (`--user`), not in the plugin folder. The plugin still needs Python, the packages and ffmpeg on your machine; ask
 Claude to run `check_setup.py`, or run `./install.sh` in a clone.
 
 **Plain skill folder.** Copy or symlink this directory to `~/.claude/skills/bardoro`, or zip it and upload it in

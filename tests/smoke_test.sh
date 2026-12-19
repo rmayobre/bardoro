@@ -10,6 +10,7 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 [ -f "$ROOT/.venv/bin/activate" ] && source "$ROOT/.venv/bin/activate"
 TMP="$(mktemp -d)"; PORT=18999
 trap 'kill $SERVER_PID 2>/dev/null || true; rm -rf "$TMP"' EXIT
+export BARDORO_HOME="$TMP/no-user-glossaries"   # keep your real user glossaries out of the test
 
 python - "$TMP" <<'EOF'
 import sys
@@ -229,6 +230,27 @@ python "$TMP/scripts/epub_to_kokoro.py" "$TMP/missing.epub" 2> "$TMP/miss.err" &
 grep -q "Epub not found" "$TMP/miss.err"
 ( cd "$TMP" && for m in bardoro deps resources voice_profiles epub_to_kokoro find_unknown_words test_glossary test_pronunciation review_pronunciations update_glossary; do
     PYTHONPATH="$TMP/scripts" python -c "import $m" || exit 1; done )   # importing must not run anything
+
+echo "== user glossary folder: searched between ./glossaries and the skill's, written with --user"
+export BARDORO_HOME="$TMP/userhome"
+UG="$BARDORO_HOME/glossaries"; mkdir -p "$UG" "$TMP/ug"
+[ "$(python "$TMP/scripts/resources.py" user)" = "$UG" ] || { echo "BARDORO_HOME not honoured"; exit 1; }
+printf 'word,pronunciation\nMishra,User-ruh\n' > "$UG/shared.csv"            # same name as the skill's shared.csv
+(cd "$TMP/ug" && python "$TMP/scripts/resources.py" glossary shared | grep -q "$UG/shared.csv") || { echo "user glossary should beat the skill's"; exit 1; }
+(cd "$TMP/proj" && python "$TMP/scripts/resources.py" glossary loc | grep -q "proj/glossaries/loc.csv") || { echo "local glossary should beat the user's"; exit 1; }
+(cd "$TMP/ug" && python "$TMP/scripts/test_glossary.py" --list | grep -q "User-ruh") || { echo "test_glossary does not see user glossaries"; exit 1; }
+printf 'word,pronunciation\nKroog,Kroo-g\n' > "$TMP/book.csv"
+cp "$TMP/glossaries/shared.csv" "$TMP/shared.before"
+(cd "$TMP/ug" && python "$TMP/scripts/update_glossary.py" "$TMP/book.csv" newseries --user >/dev/null)
+grep -q "^Kroog,Kroo-g$" "$UG/newseries.csv" && ! test -e "$TMP/ug/glossaries/newseries.csv" || { echo "--user did not write to the user folder"; exit 1; }
+rm "$UG/shared.csv"
+(cd "$TMP/ug" && python "$TMP/scripts/update_glossary.py" "$TMP/book.csv" shared --user >/dev/null)
+grep -q "^Urza,Er-zuh$" "$UG/shared.csv" && grep -q "^Kroog,Kroo-g$" "$UG/shared.csv" || { echo "--user should start from the skill's glossary"; exit 1; }
+cmp -s "$TMP/shared.before" "$TMP/glossaries/shared.csv" || { echo "--user must not modify the skill's glossary"; exit 1; }
+(cd "$TMP/ug" && python "$TMP/scripts/update_glossary.py" "$TMP/book.csv" "$TMP/glossaries/shared.csv" --dry-run > "$TMP/ug.out" 2>&1)
+grep -q "ships with the skill" "$TMP/ug.out" || { echo "no warning when editing a skill glossary"; exit 1; }
+(cd "$TMP/ug" && "$TMP/scripts/bardoro" user-dir | grep -q "$UG") || { echo "bardoro user-dir failed"; exit 1; }
+export BARDORO_HOME="$TMP/no-user-glossaries"
 
 echo "== bardoro command: help, dispatch, symlinked install, plugin manifests"
 B="$TMP/scripts/bardoro"

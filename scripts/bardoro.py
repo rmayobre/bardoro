@@ -14,6 +14,7 @@ bardoro: one command for every Bardoro tool, so you do not have to remember scri
   bardoro check [--url URL]          verify Python, packages, ffmpeg and optionally the server (check_setup.py)
   bardoro epubs                      list the epubs in . and ./books
   bardoro where                      show the folders searched for glossaries and voices
+  bardoro user-dir                   print your user glossary folder (outside the skill; survives plugin updates)
 
 Everything after the command goes to the underlying script unchanged, so `bardoro COMMAND --help` shows its own
 flags. Run `bardoro help` for this list, `bardoro --version` for the version.
@@ -48,6 +49,7 @@ COMMANDS = {
     "check": ("check_setup.py", "verify Python, packages, ffmpeg (and the server with --url)", []),
     "epubs": ("resources.py", "list the epubs in . and ./books", ["epubs"]),
     "where": ("resources.py", "show the folders searched for glossaries and voices", ["where"]),
+    "user-dir": ("resources.py", "print your user glossary folder (survives plugin updates)", ["user"]),
 }
 # other names people are likely to type
 ALIASES = {

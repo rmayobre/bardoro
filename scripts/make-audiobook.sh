@@ -11,7 +11,7 @@
 #
 # EPUB may be a bare file name: it is looked for in the current directory and ./books.
 # usage: scripts/make-audiobook.sh EPUB SLUG [options] [-- extra epub_to_kokoro.py args]
-#   --glossary NAME   glossary file, or a name found in ./glossaries or the skill's glossaries/ 
+#   --glossary NAME   glossary file, or a name found in ./glossaries, your user glossaries or the skill's glossaries/
 #                     (repeatable), applied first; the book's words.csv always wins
 #   --url URL         Kokoro server URL (default: $KOKORO_URL)
 #   --output-dir DIR  where the .m4b and <slug>_work/ go (default: current directory)
@@ -112,7 +112,7 @@ for g in ${GLOSSARIES[@]+"${GLOSSARIES[@]}"}; do
   if [ -f "$g" ]; then PRON+=("$g")
   else
     FOUND="$("$PY" "$TOOLS/resources.py" glossary "$g" || true)"
-    [ -n "$FOUND" ] || { echo "Glossary not found: $g (looked in ./glossaries and $ROOT/glossaries)" >&2; exit 1; }
+    [ -n "$FOUND" ] || { echo "Glossary not found: $g (looked in: $("$PY" "$TOOLS/resources.py" where | sed -n 's/^glossaries: //p'))" >&2; exit 1; }
     PRON+=("$FOUND")
   fi
 done

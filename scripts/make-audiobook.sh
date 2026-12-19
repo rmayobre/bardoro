@@ -11,7 +11,7 @@
 #
 # EPUB may be a bare file name: it is looked for in the current directory and ./books.
 # usage: scripts/make-audiobook.sh EPUB SLUG [options] [-- extra epub_to_kokoro.py args]
-#   --glossary NAME   glossary file, or a name found in ./glossaries or the skill's glossaries/ 
+#   --glossary NAME   glossary file, or a name found in ./glossaries or your user glossary folder
 #                     (repeatable), applied first; the book's words.csv always wins
 #   --url URL         Kokoro server URL (default: $KOKORO_URL)
 #   --output-dir DIR  where the .m4b and <slug>_work/ go (default: current directory)
@@ -47,6 +47,7 @@ fi
 if [ "${1:-}" = "--list-profiles" ]; then
   exec "$PY" "$TOOLS/voice_profiles.py" list
 fi
+case "${1:-}" in -h|--help) sed -n '2,34p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;; esac
 if [ $# -lt 2 ]; then sed -n '2,34p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 1; fi
 EPUB="$1"; SLUG="$2"; shift 2
 
@@ -107,11 +108,11 @@ fi
 
 PRON=()
 for g in ${GLOSSARIES[@]+"${GLOSSARIES[@]}"}; do
-  # a glossary is a path, or a name found in ./glossaries or the skill's glossaries/
+  # a glossary is a path, or a name found in ./glossaries or the user glossary folder
   if [ -f "$g" ]; then PRON+=("$g")
   else
     FOUND="$("$PY" "$TOOLS/resources.py" glossary "$g" || true)"
-    [ -n "$FOUND" ] || { echo "Glossary not found: $g (looked in ./glossaries and $ROOT/glossaries)" >&2; exit 1; }
+    [ -n "$FOUND" ] || { echo "Glossary not found: $g (looked in: $("$PY" "$TOOLS/resources.py" where | sed -n 's/^glossaries: //p'))" >&2; exit 1; }
     PRON+=("$FOUND")
   fi
 done

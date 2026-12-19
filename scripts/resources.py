@@ -1,9 +1,10 @@
 """
-Find glossaries, voice profiles and epubs in two places: the current directory (yours) and the skill directory
-(shared, ships with the skill). The current directory is searched first, so a local file wins over a shared one with
-the same name.
+Find glossaries, voice profiles and epubs. The current directory is always searched first, so a local file wins.
 
-  glossaries   ./glossaries/NAME.csv, then <skill>/glossaries/NAME.csv   (or any path that exists)
+  glossaries   ./glossaries/NAME.csv, then your user glossary folder <user>/glossaries/NAME.csv (or any path).
+               <user> is $BARDORO_HOME, else $XDG_DATA_HOME/bardoro or ~/.local/share/bardoro (%APPDATA%\\bardoro on
+               Windows). It lives outside the skill, so plugin updates never touch it, and every project shares it.
+               No glossaries ship with the skill: download or build your own and put them in either folder.
   voices       ./voices/NAME.json,    then <skill>/voices/NAME.json      (or any path to a .json file)
   epubs        the path as given, then ./NAME, ./NAME.epub, ./books/NAME, ./books/NAME.epub
 
@@ -12,6 +13,7 @@ Command line (used by make-audiobook.sh):
   python resources.py epub NAME          print the path of an epub, exit 1 if not found
   python resources.py epubs              list the .epub files in ./ and ./books
   python resources.py where              show the folders searched
+  python resources.py user               print the user glossary folder (it may not exist yet)
   python resources.py tests              print the folder pronunciation test clips are written to (OS temp)
 """
 import getpass
@@ -50,10 +52,26 @@ def make_dir(path):
     path.mkdir(parents=True, exist_ok=True)
 
 
+def user_dir():
+    """The per-user Bardoro folder, outside the skill so plugin updates never replace it."""
+    env = os.environ.get("BARDORO_HOME")
+    if env:
+        return Path(env).expanduser()
+    if os.name == "nt":
+        base = Path(os.environ.get("APPDATA") or Path.home() / "AppData" / "Roaming")
+    else:
+        base = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local" / "share")
+    return base / "bardoro"
+
+
+def user_glossaries():
+    return user_dir() / "glossaries"
+
+
 def search_dirs(kind):
-    """[./kind, <skill>/kind] with duplicates removed (they are the same folder when run from the skill itself)."""
+    """Glossaries: [./glossaries, <user>/glossaries]. Voices: [./voices, <skill>/voices]. Duplicates removed."""
     out, seen = [], set()
-    for base in (Path.cwd(), SKILL_DIR):
+    for base in (Path.cwd(), user_dir() if kind == "glossaries" else SKILL_DIR):
         d = (base / kind).resolve()
         if d not in seen:
             seen.add(d)
@@ -93,10 +111,11 @@ def list_epubs():
 
 
 def list_files(kind, pattern):
-    """[(path, 'local' or 'skill')] for every match, local first; a local file hides a skill file of the same name."""
+    """[(path, 'local', 'user' or 'skill')] for every match in search order; an earlier file hides a later one."""
     seen, out = set(), []
     for d in search_dirs(kind):
-        origin = "local" if d.parent == Path.cwd().resolve() else "skill"
+        origin = ("local" if d.parent == Path.cwd().resolve()
+                  else "user" if d.parent == user_dir().resolve() else "skill")
         for f in sorted(d.glob(pattern)):
             if f.name not in seen:
                 seen.add(f.name)
@@ -114,6 +133,8 @@ def main():
     elif cmd == "epubs":
         for p in list_epubs():
             print(p)
+    elif cmd == "user":
+        print(user_glossaries())
     elif cmd == "tests":
         print(TEST_DIR)
     elif cmd == "where":

@@ -14,6 +14,21 @@ Pronunciations are saved per book and per series, so the work carries over to th
 
 > Agent and contributor notes live in [AGENTS.md](AGENTS.md).
 
+## Quick start
+
+```bash
+git clone https://github.com/rmayobre/bardoro && cd bardoro
+./install.sh                                   # .venv + packages, puts `bardoro` in ~/.local/bin, checks ffmpeg
+export KOKORO_URL=https://your-kokoro-server
+
+bardoro make "Some Book.epub" some-book        # 1st run: writes some-book_work/words.csv; fill in respellings
+bardoro say --pronunciations some-book_work/words.csv --max 10 --fx   # optional: hear a few first
+bardoro make "Some Book.epub" some-book        # 2nd run: writes some-book.m4b
+```
+
+Prefer to let Claude do it? Install the plugin instead (see [Using it with Claude](#using-it-with-claude)):
+`/plugin marketplace add rmayobre/bardoro`, then `/plugin install bardoro@bardoro`.
+
 ## How it works
 
 ```
@@ -38,7 +53,12 @@ epub_to_kokoro.py  ◄───────────────────�
 
 ## Setup
 
-Use an isolated environment (`venv`, `uv` or `conda`) so nothing is installed into your global Python. One command
+**The easy way (macOS, Linux, WSL):** run `./install.sh` from this folder. It creates `.venv/` here, installs the
+packages into it, links the `bardoro` command into `~/.local/bin` (change with `--bin-dir DIR`, skip with
+`--no-link`), and runs `bardoro check`. It installs nothing else, and you can rerun it any time. To uninstall, delete
+`~/.local/bin/bardoro` and `.venv/`. If `~/.local/bin` is not on your `PATH` it prints the line to add.
+
+**By hand:** use an isolated environment (`venv`, `uv` or `conda`) so nothing is installed into your global Python. One command
 installs everything and then verifies it (run it from this folder; on Windows use `.venv\Scripts\activate` instead of
 `. .venv/bin/activate`):
 
@@ -63,7 +83,8 @@ source ~/.bashrc
 
 ## Making an audiobook
 
-The wrapper `scripts/make-audiobook.sh` works in two steps. Run the same command twice.
+The wrapper `scripts/make-audiobook.sh` works in two steps. Run the same command twice. (With the `bardoro` command
+installed, `bardoro make` is the same wrapper: replace `scripts/make-audiobook.sh` with `bardoro make` below.)
 
 ```bash
 cp "/path/to/Some Book.epub" books/
@@ -118,7 +139,7 @@ New pronunciations only affect chapters generated afterwards. To redo a chapter,
 
 ### Maintaining one glossary for a series
 
-Books in the same universe share names, so keep **one main glossary per series** in `glossaries/` and feed each new
+Books in the same universe share names, so keep **one main glossary per series** (in `./glossaries` or your user glossary folder, see below) and feed each new
 book into it. New respellings are easiest to trust if they go into a small per-book *staging* glossary first, get
 reviewed by ear, and only then are merged into the main one. This is the workflow used for Magic: The Gathering
 (`magic-the-gathering.csv`, with staging glossaries such as `magic-the-gathering-bloodlines.csv`):
@@ -150,6 +171,27 @@ python scripts/update_glossary.py glossaries/magic-the-gathering-bloodlines.csv 
 
 Repeat steps 2 to 5 for each further book. Because every staging glossary only holds words the main one lacks,
 merging several of them rarely clashes.
+
+### Where glossaries live
+
+No glossaries ship with Bardoro: you build your own from your books, or download a shared set and drop the `.csv`
+files into one of these folders. A bare glossary name such as `magic-the-gathering` (for `--glossary`,
+`test_glossary.py`, `review_pronunciations.py` and `update_glossary.py`) is looked up in two folders, and the first
+match wins:
+
+| Folder | Scope | Notes |
+|---|---|---|
+| `./glossaries` | This project | The folder you run the command from. A new glossary made by name goes here. |
+| Your user glossary folder | Every project on this machine | `~/.local/share/bardoro/glossaries` (`$XDG_DATA_HOME/bardoro/glossaries` if set, `%APPDATA%\bardoro\glossaries` on Windows, or `$BARDORO_HOME/glossaries`). It is outside the skill, so plugin updates and fresh copies never touch it. `bardoro user-dir` prints it. |
+
+To keep a series glossary for all your projects, save to the user folder with `--user`:
+
+```bash
+bardoro merge some-book_work/words.csv magic-the-gathering --user
+```
+
+If only `./glossaries` has a glossary of that name, `--user` starts from it and leaves it unchanged. `bardoro where`
+lists the folders in search order. Glossaries are never kept in the skill or plugin folder, which updates replace.
 
 **Which file wins** (the order matters):
 
@@ -211,9 +253,34 @@ spoken at the start of the section.
 **Stray text.** Watermarks such as `OceanofPDF.com` are removed from every section before it is read, and are ignored by
 `find_unknown_words.py`. To strip another site's tag, add it to `STRAY_RE` at the top of `epub_to_kokoro.py`.
 
+## The `bardoro` command
+
+`bardoro` is one entry point for every script below, so you do not need to remember file names or activate the
+virtual environment (it uses this folder's `.venv` automatically). Everything after the command name is passed to the
+script unchanged, so `bardoro COMMAND --help` shows that command's flags, and the flags in [Tools](#tools) apply.
+
+| Command | Runs | What it does |
+|---|---|---|
+| `bardoro make EPUB SLUG [options]` | `make-audiobook.sh` | Two-step wrapper: find words, then convert |
+| `bardoro words EPUB` | `find_unknown_words.py` | List words a dictionary does not know |
+| `bardoro convert EPUB` | `epub_to_kokoro.py` | Convert an epub directly |
+| `bardoro say [WORD ...]` | `test_pronunciation.py` | Hear a word as written vs. respelled |
+| `bardoro test-glossary [FILE ...]` | `test_glossary.py` | Render a glossary into one audio file for review |
+| `bardoro review [DIR ...]` | `review_pronunciations.py` | Choose between clips; updates the glossary |
+| `bardoro merge SOURCE GLOSSARY` | `update_glossary.py` | Merge a book's `words.csv` into a series glossary |
+| `bardoro voices {list,show,new}` | `voice_profiles.py` | Manage voice profiles |
+| `bardoro play FILE` | `play_audio.py` | Play an audio file |
+| `bardoro check [--url URL]` | `check_setup.py` | Verify Python, packages, ffmpeg and the server |
+| `bardoro epubs` / `bardoro where` | `resources.py` | List epubs here and in `./books` / show the folders searched |
+| `bardoro user-dir` | `resources.py` | Print your user glossary folder (see [Where glossaries live](#where-glossaries-live)) |
+
+`bardoro help` lists them and `bardoro --version` prints the version. Without installing, run `scripts/bardoro` from
+this folder. On Windows without WSL use `python scripts\bardoro.py COMMAND ...`; every command works there except
+`make`, which needs bash (run `words` and then `convert` instead).
+
 ## Tools
 
-Every script supports `--help`. All flags are listed here.
+Every script supports `--help`. All flags are listed here. Each one can also be run through `bardoro` (see above).
 
 ### `scripts/make-audiobook.sh EPUB SLUG [options] [-- converter flags]`
 
@@ -280,13 +347,13 @@ pronunciation files.
 
 ### `scripts/test_glossary.py [GLOSSARY ...]`
 
-Renders every entry of the glossaries (default: all of `glossaries/*.csv`) as written and respelled, and joins the
+Renders every entry of the glossaries (default: every `.csv` in `./glossaries` and your user glossary folder) as written and respelled, and joins the
 clips into one review file per glossary with a timestamped index, so you can listen straight through and note the
 respellings that sound wrong. Clips are reused on reruns; a changed respelling gets a new clip.
 
 | Flag | Meaning |
 |---|---|
-| `GLOSSARY` | A glossary path or bare name such as `warcraft`. Default: every `glossaries/*.csv`. |
+| `GLOSSARY` | A glossary path or bare name such as `warcraft`. Default: every glossary in `./glossaries` and your user glossary folder. |
 | `--words WORD...` | Only test these words. |
 | `--max N`, `--start N` | Test N entries, skipping the first `--start`. |
 | `--respelled-only` | Skip the as-written clip. |
@@ -352,9 +419,10 @@ Merges a book's pronunciations, or a staging glossary, into a shared series glos
 
 ```
 SKILL.md          the Claude skill (entry point)
-scripts/            the scripts above, requirements.txt, check_setup.py
+.claude-plugin/    plugin.json and marketplace.json, so Claude Code can install the skill as a plugin
+install.sh        sets up .venv and the `bardoro` command
+scripts/          the scripts above, the `bardoro` command, requirements.txt, check_setup.py
 pyproject.toml    project metadata (python and package requirements) for uv and other tools
-glossaries/       shared pronunciations per series (tracked in git); ./glossaries in your working folder is searched first
 books/            your epubs (git-ignored)
 <slug>.m4b          written to the current directory (or --output-dir), git-ignored
 <slug>_work/      words.csv (tracked), chapters/ and logs, next to the .m4b (keep it to redo chapters)
@@ -388,7 +456,22 @@ Every script exits with status 0 on success and non-zero on any error, with the 
 
 `SKILL.md` (in the repo root) is a Claude skill that runs this whole workflow for you: it asks about the book and your
 server, finds the unusual words, researches pronunciations using what you tell it about the book, checks them with
-you, then runs the conversion. This directory is a standard skill folder: copy or symlink it to `~/.claude/skills/bardoro`, or zip it and upload it in Claude.
+you, then runs the conversion.
+
+**Claude Code plugin (recommended).** This repository is also a plugin marketplace. In Claude Code:
+
+```
+/plugin marketplace add rmayobre/bardoro
+/plugin install bardoro@bardoro
+```
+
+or, from a shell, `claude plugin marketplace add rmayobre/bardoro && claude plugin install bardoro@bardoro`. The skill
+then appears as `/bardoro:bardoro`, and Claude also picks it up when you ask for an audiobook. Update it with
+`/plugin marketplace update bardoro`. Keep your own glossaries in `./glossaries` or your user glossary folder (`--user`), not in the plugin folder. The plugin still needs Python, the packages and ffmpeg on your machine; ask
+Claude to run `check_setup.py`, or run `./install.sh` in a clone.
+
+**Plain skill folder.** Copy or symlink this directory to `~/.claude/skills/bardoro`, or zip it and upload it in
+Claude.
 
 ## Notes
 

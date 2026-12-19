@@ -20,7 +20,10 @@ This repository is an AI skill project: `SKILL.md` at the root is the skill entr
 
 ```
 SKILL.md                   the skill (name: bardoro); the workflow an agent follows
+.claude-plugin/            plugin.json + marketplace.json: the repo root is a Claude Code plugin and its own marketplace
+install.sh                 human setup: .venv, packages, `bardoro` symlink in ~/.local/bin, then `bardoro check`
 scripts/
+  bardoro, bardoro.py      the `bardoro COMMAND` entry point for humans; maps commands to the scripts below
   epub_to_kokoro.py        main converter (resumable)
   find_unknown_words.py    unrecognised-word finder, exports .csv/.json/.py/.txt
   test_pronunciation.py    renders a word as written vs. respelled so it can be heard
@@ -30,14 +33,16 @@ scripts/
   voice_profiles.py        voice profile loader/CLI (voices/*.json); shared by the converter and test scripts
   deps.py                  startup checks: friendly errors for missing packages, ffmpeg and old Python
   check_setup.py           verifies the install (Python 3.9+, packages, ffmpeg/ffprobe, optionally the server)
-  resources.py             finds glossaries, voices and epubs in the working directory and the skill folder
+  resources.py             finds glossaries (./ then user folder), voices (./ then skill) and epubs
   update_glossary.py       merges a book's pronunciations into a shared series glossary
   make-audiobook.sh        two-phase wrapper tying the above together
   requirements.txt         Python dependencies (ffmpeg/ffprobe come from the OS)
 voices/                    shared voice profiles, one JSON per voice (tracked); chosen with --profile NAME
-glossaries/                shared pronunciations per series (tracked), e.g. magic-the-gathering.csv
-                           (both are also read from ./voices and ./glossaries in the working directory, which win;
-                            scripts/resources.py does the lookup, and the epub is found in . or ./books)
+                           (also read from ./voices in the working directory, which wins)
+(no glossaries/)           glossaries are NOT shipped: they are read from ./glossaries in the working directory, then
+                           the user folder ~/.local/share/bardoro/glossaries ($BARDORO_HOME/glossaries); a public set
+                           is meant to live in its own repository. scripts/resources.py does the lookup, and the epub
+                           is found in . or ./books
 books/                     source epubs (git-ignored; copyrighted)
 <outdir>/<slug>.m4b      finished audiobook; <outdir> is the current directory or --output-dir (git-ignored)
 <outdir>/<slug>_work/    per book: words.csv (TRACKED), chapters/, convert.log (kept so chapters can be redone)
@@ -45,6 +50,8 @@ tests/                     smoke_test.sh + fake_kokoro_server.py (no real TTS or
 ```
 
 ## Setup
+
+`./install.sh` does all of the following and adds the `bardoro` command. By hand:
 
 ```bash
 python -m venv .venv && source .venv/bin/activate
@@ -67,6 +74,8 @@ python scripts/test_pronunciation.py --pronunciations some-book_work/words.csv -
 # Save a finished book's pronunciations for the next book in the series
 python scripts/update_glossary.py some-book_work/words.csv glossaries/<series>.csv
 ```
+
+Each of these also runs as `bardoro make ...`, `bardoro say ...`, `bardoro merge ...` (see `bardoro help`).
 
 Extra flags for the converter go after `--`, for example `-- --tempo 0.88 --voice am_onyx`.
 
@@ -102,8 +111,9 @@ unless the user asks, because full runs take a long time.
   trusted wikis; mark anything uncertain and ask. Leave `pronunciation` blank for words that already sound right.
 - Ask for the Kokoro URL and any book context instead of assuming. Do not hardcode a server URL in committed files;
   it comes from `KOKORO_URL` or `--url`.
-- Do not commit epubs or generated audio (`.gitignore` covers them). Do commit `<slug>_work/words.csv` and
-  glossaries; that is the reusable work.
+- Do not commit epubs or generated audio (`.gitignore` covers them). Do commit `<slug>_work/words.csv`; that is the
+  reusable work. Do not add glossaries to this repository: they belong in the user's own folders (or a separate
+  glossary repository).
 - Standard library first: add a third-party package only when it clearly saves a lot of code. Declare it in
   `scripts/requirements.txt` AND `pyproject.toml` (lower bound plus `<next major`) and import it lazily through
   `deps.require()` so a missing package gives an install hint, not a traceback. Keep code Python 3.9 compatible.
@@ -112,8 +122,24 @@ unless the user asks, because full runs take a long time.
 - The workspace an agent runs in may not be able to reach the user's Kokoro server. If it cannot, prepare everything
   up to the final command and give the user the exact command to run, rather than retrying other routes.
 
-## Skill
+## Skill and plugin
 
 `SKILL.md` is the Claude skill `bardoro` and is the single source of truth. If workflow steps or flags change,
 update it in the same change. To install it, copy or symlink this directory into a skills folder (for example
 `~/.claude/skills/bardoro`) or zip it and upload it in Claude.
+
+The repository root is also a Claude Code plugin (`.claude-plugin/plugin.json`) and a marketplace that lists it
+(`.claude-plugin/marketplace.json`, `"source": "./"`). Users install it with `/plugin marketplace add rmayobre/bardoro`
+and `/plugin install bardoro@bardoro`; the skill loads as `bardoro:bardoro` because a plugin with `SKILL.md` at its
+root loads as a single skill. Keep these true (the smoke test checks most of them):
+
+- The `name` in `SKILL.md`, `plugin.json` and the marketplace entry stay the same.
+- `version` in `plugin.json`, `pyproject.toml` and `scripts/bardoro.py` stays in step. Users stay on a plugin
+  version until it changes, so bump all three when a change should reach plugin users.
+- Never write user data into the skill folder by default: a plugin update replaces it. User-wide glossaries go in
+  `resources.user_glossaries()` (`update_glossary.py --user`).
+- No top-level `bin/` directory: claude.ai and Cowork refuse to install a plugin that has one. The human command lives
+  in `scripts/`.
+- Run `claude plugin validate .` after editing either manifest. The `CLAUDE.md at the plugin root` warning is expected
+  (it is for contributors, not plugin users).
+- New human-facing scripts get a `bardoro` subcommand in `scripts/bardoro.py` and a row in the README table.

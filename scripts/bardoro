@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+# `bardoro` command: runs scripts/bardoro.py with the skill's .venv when there is one.
+# Symlink this file onto your PATH (./install.sh does that) and run `bardoro help`.
+set -euo pipefail
+SRC="${BASH_SOURCE[0]}"
+while [ -L "$SRC" ]; do   # follow symlinks such as ~/.local/bin/bardoro back to the repository
+  DIR="$(cd -P "$(dirname "$SRC")" && pwd)"; SRC="$(readlink "$SRC")"
+  case "$SRC" in /*) ;; *) SRC="$DIR/$SRC" ;; esac
+done
+HERE="$(cd -P "$(dirname "$SRC")" && pwd)"
+ROOT="$(cd -P "$HERE/.." && pwd)"
+PY="${PYTHON:-}"
+if [ -z "$PY" ]; then
+  if [ -x "$ROOT/.venv/bin/python" ]; then PY="$ROOT/.venv/bin/python"
+  elif command -v python3 >/dev/null 2>&1; then PY=python3
+  elif command -v python >/dev/null 2>&1; then PY=python
+  else echo "Python 3.9+ was not found on PATH. Install it, then run $ROOT/install.sh" >&2; exit 1; fi
+fi
+exec "$PY" "$HERE/bardoro.py" "$@"

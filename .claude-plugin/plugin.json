@@ -1,0 +1,14 @@
+{
+  "name": "bardoro",
+  "displayName": "Bardoro",
+  "version": "0.1.0",
+  "description": "Turn an epub into a chaptered .m4b audiobook through your own Kokoro-FastAPI server, with corrected pronunciations for invented names.",
+  "author": {
+    "name": "rmayobre",
+    "url": "https://github.com/rmayobre"
+  },
+  "homepage": "https://github.com/rmayobre/bardoro",
+  "repository": "https://github.com/rmayobre/bardoro",
+  "license": "MIT",
+  "keywords": ["audiobook", "epub", "m4b", "text-to-speech", "tts", "kokoro", "pronunciation"]
+}

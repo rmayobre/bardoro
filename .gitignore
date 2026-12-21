@@ -25,9 +25,7 @@
 
 # Directories
 books/*
-glossaries/*
-!glossaries/warcraft.csv
-!glossaries/magic-the-gathering.csv
+glossaries/
 
 # Converted audiobooks and working files land in whatever folder the wrapper is run from
 *.m4b

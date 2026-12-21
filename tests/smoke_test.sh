@@ -10,6 +10,7 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 [ -f "$ROOT/.venv/bin/activate" ] && source "$ROOT/.venv/bin/activate"
 TMP="$(mktemp -d)"; PORT=18999
 trap 'kill $SERVER_PID 2>/dev/null || true; rm -rf "$TMP"' EXIT
+export BARDORO_HOME="$TMP/no-user-glossaries"   # keep your real user glossaries out of the test
 
 python - "$TMP" <<'EOF'
 import sys
@@ -63,20 +64,22 @@ mkdir -p "$TMP/elsewhere"
 "$W" "$EPUB" other --output-dir "$TMP/elsewhere" >/dev/null 2>&1 || true
 test -f "$TMP/elsewhere/other_work/words.csv" && ! test -e "$TMP/other_work" || { echo "--output-dir not honoured"; exit 1; }
 
-echo "== epub, glossaries and voices are found in the working directory as well as the skill folder"
-mkdir -p "$TMP/proj/books" "$TMP/proj/glossaries" "$TMP/proj/voices" "$TMP/scripts/../glossaries"
+echo "== epub, glossaries and voices are found in the working directory as well as the user / skill folder"
+mkdir -p "$TMP/proj/books" "$TMP/proj/glossaries" "$TMP/proj/voices" "$BARDORO_HOME/glossaries" "$TMP/glossaries"
 cp "$EPUB" "$TMP/proj/books/local.epub"
 printf 'word,pronunciation\nMishra,Local-ruh\n' > "$TMP/proj/glossaries/loc.csv"
-printf 'word,pronunciation\nMishra,Skill-ruh\nUrza,Er-zuh\n' > "$TMP/glossaries/shared.csv"
+printf 'word,pronunciation\nMishra,User-ruh\nUrza,Er-zuh\n' > "$BARDORO_HOME/glossaries/shared.csv"
+printf 'word,pronunciation\nMishra,Skill-ruh\n' > "$TMP/glossaries/skillonly.csv"   # the skill folder is no longer searched
 mkdir -p "$TMP/voices"; printf '{"voice": "skill_voice"}\n' > "$TMP/voices/test.json"   # shared profile
 printf '{"voice": "local_voice"}\n' > "$TMP/proj/voices/test.json"          # same name as the skill's "test": local wins
 (cd "$TMP/proj" && "$W" local smoke2 --glossary loc --glossary shared >/dev/null 2>&1 || true)
 test -f "$TMP/proj/smoke2_work/words.csv" || { echo "epub not found by bare name in ./books"; exit 1; }
 (cd "$TMP/proj" && python "$TMP/scripts/resources.py" glossary loc | grep -q "proj/glossaries/loc.csv") || { echo "local glossary not found"; exit 1; }
-(cd "$TMP/proj" && python "$TMP/scripts/resources.py" glossary shared | grep -q "$TMP/glossaries/shared.csv") || { echo "skill glossary not found"; exit 1; }
+(cd "$TMP/proj" && python "$TMP/scripts/resources.py" glossary shared | grep -q "$BARDORO_HOME/glossaries/shared.csv") || { echo "user glossary not found"; exit 1; }
+(cd "$TMP/proj" && python "$TMP/scripts/resources.py" glossary skillonly >/dev/null) && { echo "the skill's glossaries/ must not be searched"; exit 1; } || true
 (cd "$TMP/proj" && python "$TMP/scripts/voice_profiles.py" show test | grep -q local_voice) || { echo "local voice profile did not win"; exit 1; }
 (cd "$TMP/proj" && python "$TMP/scripts/voice_profiles.py" list | grep -q "^test: voice local_voice") || { echo "voice list wrong"; exit 1; }
-(cd "$TMP/proj" && python "$TMP/scripts/test_glossary.py" --list | grep -q "shared") || { echo "test_glossary does not see skill glossaries"; exit 1; }
+(cd "$TMP/proj" && python "$TMP/scripts/test_glossary.py" --list | grep -q "shared") || { echo "test_glossary does not see user glossaries"; exit 1; }
 
 echo "== a book started before the rename (names.csv) is migrated, not regenerated"
 mv "$TMP/smoke_work/words.csv" "$TMP/smoke_work/names.csv"
@@ -227,7 +230,55 @@ python "$TMP/scripts/epub_to_kokoro.py" "$EPUB" --url "ftp://nope" --work "$TMP/
 grep -q "http://" "$TMP/url.err" || { echo "bad URL message missing"; exit 1; }
 python "$TMP/scripts/epub_to_kokoro.py" "$TMP/missing.epub" 2> "$TMP/miss.err" && { echo "missing epub must fail"; exit 1; } || true
 grep -q "Epub not found" "$TMP/miss.err"
-( cd "$TMP" && for m in deps resources voice_profiles epub_to_kokoro find_unknown_words test_glossary test_pronunciation review_pronunciations update_glossary; do
+( cd "$TMP" && for m in bardoro deps resources voice_profiles epub_to_kokoro find_unknown_words test_glossary test_pronunciation review_pronunciations update_glossary; do
     PYTHONPATH="$TMP/scripts" python -c "import $m" || exit 1; done )   # importing must not run anything
+
+echo "== user glossary folder: searched after ./glossaries, written with --user"
+export BARDORO_HOME="$TMP/userhome"
+UG="$BARDORO_HOME/glossaries"; mkdir -p "$UG" "$TMP/ug/glossaries"
+[ "$(python "$TMP/scripts/resources.py" user)" = "$UG" ] || { echo "BARDORO_HOME not honoured"; exit 1; }
+printf 'word,pronunciation\nMishra,User-ruh\n' > "$UG/series.csv"
+printf 'word,pronunciation\nMishra,Local-ruh\nUrza,Er-zuh\n' > "$TMP/ug/glossaries/series.csv"
+(cd "$TMP/ug" && python "$TMP/scripts/resources.py" glossary series | grep -q "ug/glossaries/series.csv") || { echo "local glossary should beat the user's"; exit 1; }
+(cd "$TMP" && python "$TMP/scripts/resources.py" glossary series | grep -q "$UG/series.csv") || { echo "user glossary not found"; exit 1; }
+(cd "$TMP" && python "$TMP/scripts/test_glossary.py" --list | grep -q "User-ruh") || { echo "test_glossary does not see user glossaries"; exit 1; }
+printf 'word,pronunciation\nKroog,Kroo-g\n' > "$TMP/book.csv"
+(cd "$TMP/ug" && python "$TMP/scripts/update_glossary.py" "$TMP/book.csv" newseries --user >/dev/null)
+grep -q "^Kroog,Kroo-g$" "$UG/newseries.csv" && ! test -e "$TMP/ug/glossaries/newseries.csv" || { echo "--user did not write to the user folder"; exit 1; }
+rm "$UG/series.csv"; cp "$TMP/ug/glossaries/series.csv" "$TMP/series.before"
+(cd "$TMP/ug" && python "$TMP/scripts/update_glossary.py" "$TMP/book.csv" series --user >/dev/null)
+grep -q "^Urza,Er-zuh$" "$UG/series.csv" && grep -q "^Kroog,Kroo-g$" "$UG/series.csv" || { echo "--user should start from the local glossary"; exit 1; }
+cmp -s "$TMP/series.before" "$TMP/ug/glossaries/series.csv" || { echo "--user must not modify the local glossary"; exit 1; }
+(cd "$TMP/ug" && "$TMP/scripts/bardoro" user-dir | grep -q "$UG") || { echo "bardoro user-dir failed"; exit 1; }
+export BARDORO_HOME="$TMP/no-user-glossaries"
+
+echo "== bardoro command: help, dispatch, symlinked install, plugin manifests"
+B="$TMP/scripts/bardoro"
+"$B" help | grep -q "^  make " || { echo "bardoro help does not list make"; exit 1; }
+"$B" make --help | grep -q "Two-phase wrapper" || { echo "bardoro make --help failed"; exit 1; }
+"$B" words --help | grep -q -- "--out" || { echo "bardoro words did not reach find_unknown_words.py"; exit 1; }
+"$B" no-such-command >/dev/null 2>&1 && { echo "unknown command must fail"; exit 1; } || true
+mkdir -p "$TMP/bin" "$TMP/viacli"; ln -s "$B" "$TMP/bin/bardoro"
+(cd "$TMP/viacli" && "$TMP/bin/bardoro" make "$EPUB" cli >/dev/null 2>&1) || true
+test -f "$TMP/viacli/cli_work/words.csv" || { echo "bardoro make (through a symlink) did not run phase 1"; exit 1; }
+python - "$ROOT" <<'EOF6'
+import json, re, sys
+from pathlib import Path
+root = Path(sys.argv[1])
+market = json.loads((root / ".claude-plugin/marketplace.json").read_text())
+plugin = json.loads((root / ".claude-plugin/plugin.json").read_text())
+entry = {p["name"]: p for p in market["plugins"]}.get(plugin["name"])
+assert entry and entry["source"] == "./", "marketplace must list the plugin at the repository root"
+skill = re.search(r"^name:\s*(\S+)", (root / "SKILL.md").read_text(), re.M).group(1)
+assert skill == plugin["name"], f"SKILL.md name {skill} != plugin name {plugin['name']}"
+versions = {
+    "plugin.json": plugin["version"],
+    "pyproject.toml": re.search(r'^version\s*=\s*"([^"]+)"', (root / "pyproject.toml").read_text(), re.M).group(1),
+    "bardoro.py": re.search(r'^VERSION\s*=\s*"([^"]+)"', (root / "scripts/bardoro.py").read_text(), re.M).group(1),
+}
+assert len(set(versions.values())) == 1, f"versions differ: {versions}"
+assert not (root / "bin").exists(), "a top-level bin/ stops claude.ai from installing the plugin"
+assert not (root / "glossaries").exists(), "glossaries are not shipped with the skill (users keep their own)"
+EOF6
 
 echo "ALL OK"

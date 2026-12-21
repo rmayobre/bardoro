@@ -4,9 +4,14 @@ Merge a finished book's pronunciations into a shared series glossary so the next
 universe starts with them already filled in.
 
 Usage:
-  python update_glossary.py ../output/brothers-war/words.csv ../glossaries/magic-the-gathering.csv
+  python update_glossary.py ../brothers-war_work/words.csv ../glossaries/magic-the-gathering.csv
   python update_glossary.py words.csv glossary.csv --dry-run      # show what would change
   python update_glossary.py words.csv glossary.csv --overwrite     # let the book's entries replace existing ones
+  python update_glossary.py words.csv magic-the-gathering --user  # save to your user glossary folder
+
+A bare name (no folder, no .csv) is looked up in ./glossaries, then your user glossary folder; a new name is
+created in ./glossaries. With --user the result always goes to your user glossary folder (see `resources.py user`),
+which every project shares; if only ./glossaries has that name, it is the starting point and is left unchanged.
 
 Only entries with a filled-in pronunciation are copied. Existing glossary entries are kept unless --overwrite
 is given; conflicts are always reported. Blank rows already in the glossary (words reviewed where Kokoro's own
@@ -19,20 +24,35 @@ import sys
 from pathlib import Path
 
 from epub_to_kokoro import load_pronunciations
+import resources
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("source", help="book pronunciation file (.csv/.json/.py/.txt)")
-    ap.add_argument("glossary", help="glossary CSV to create or update")
+    ap.add_argument("glossary", help="glossary CSV, or a bare name found in ./glossaries or your user glossary folder, "
+                                     "to create or update")
+    ap.add_argument("--user", action="store_true",
+                    help=f"write to your user glossary folder ({resources.user_glossaries()}), which survives plugin updates")
     ap.add_argument("--overwrite", action="store_true", help="replace existing glossary entries that differ")
     ap.add_argument("--dry-run", action="store_true", help="print the changes without writing")
     args = ap.parse_args()
 
     gloss_path = Path(args.glossary)
+    if not gloss_path.exists():
+        found = resources.find_glossary(args.glossary)
+        if found:                      # a bare name such as "warcraft" finds ./glossaries or the user folder
+            gloss_path = found
+        elif gloss_path.parent == Path(".") and gloss_path.suffix == "":
+            gloss_path = Path("glossaries") / f"{args.glossary}.csv"   # a new glossary by name goes in ./glossaries
+    read_path = gloss_path
+    if args.user:  # start from the glossary found above (if any), but write the result to the user folder
+        gloss_path = resources.user_glossaries() / f"{Path(args.glossary).stem}.csv"
+        if gloss_path.exists():
+            read_path = gloss_path
     source = load_pronunciations(args.source)
     # keep blank rows: they record "reviewed, Kokoro's own pronunciation is fine" and must survive a rewrite
-    glossary = load_pronunciations(gloss_path, keep_blank=True) if gloss_path.exists() else {}
+    glossary = load_pronunciations(read_path, keep_blank=True) if read_path.exists() else {}
 
     added, changed, conflicts = [], [], []
     for word, spoken in source.items():

@@ -1,0 +1,17 @@
+{
+  "name": "bardoro",
+  "description": "Audiobook skills: turn epubs into chaptered .m4b audiobooks with a self-hosted Kokoro TTS server.",
+  "owner": {
+    "name": "rmayobre",
+    "url": "https://github.com/rmayobre"
+  },
+  "plugins": [
+    {
+      "name": "bardoro",
+      "source": "./",
+      "description": "Epub to chaptered .m4b audiobook through a Kokoro-FastAPI server: finds invented names, researches pronunciations with you, then converts.",
+      "category": "productivity",
+      "tags": ["audiobook", "epub", "tts", "kokoro"]
+    }
+  ]
+}

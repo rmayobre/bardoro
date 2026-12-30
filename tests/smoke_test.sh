@@ -108,6 +108,20 @@ grep -q "2 blank entries skipped" "$TMP/tg.out"
 python "$TMP/scripts/update_glossary.py" "$TMP/smoke_work/words.csv" "$TMP/gloss.csv" >/dev/null
 grep -q "^Blankword,$" "$TMP/gloss.csv" || { echo "blank glossary row was lost by update_glossary"; exit 1; }
 
+echo "== update_glossary: a glossary's blank rows are decisions, a words.csv's are not"
+UPD=(python "$TMP/scripts/update_glossary.py")
+printf 'word,pronunciation\nKarn,\nMishra,\nUrza,Er-zuh\n' > "$TMP/staging.csv"
+printf 'word,count,pronunciation\nKarn,9,\nTeferi,4,Teh-fair-ee\n' > "$TMP/bookwords.csv"
+printf 'word,pronunciation\nMishra,Mish-ruh\n' > "$TMP/main.csv"
+"${UPD[@]}" "$TMP/bookwords.csv" "$TMP/main.csv" > "$TMP/skip.out"
+grep -q "1 blank rows skipped" "$TMP/skip.out" || { echo "skipped blanks were not reported"; exit 1; }
+! grep -q "^Karn" "$TMP/main.csv" && grep -q "^Teferi,Teh-fair-ee$" "$TMP/main.csv" || { echo "an unreviewed blank from words.csv was copied"; exit 1; }
+"${UPD[@]}" "$TMP/staging.csv" "$TMP/main.csv" > "$TMP/blank.out"
+grep -q "^Karn,$" "$TMP/main.csv" || { echo "a reviewed blank was not copied"; exit 1; }
+grep -q "^Mishra,Mish-ruh$" "$TMP/main.csv" && grep -q "conflict.*Mishra" "$TMP/blank.out" || { echo "a blank must not replace a respelling without --overwrite"; exit 1; }
+"${UPD[@]}" "$TMP/staging.csv" "$TMP/main.csv" --overwrite >/dev/null
+grep -q "^Mishra,$" "$TMP/main.csv" || { echo "--overwrite should apply a reviewed blank"; exit 1; }
+
 echo "== play_audio"
 CLIP=$(ls "$TMP"/gtests/gloss/clips/*.flac | head -1)
 python "$TMP/scripts/play_audio.py" --list-players >/dev/null

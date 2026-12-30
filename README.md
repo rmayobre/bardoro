@@ -211,10 +211,7 @@ lists the folders in search order. Glossaries are never kept in the skill or plu
 | `update_glossary.py SOURCE GLOSSARY` | The first file is the one being merged in and the second is the one written. Words missing from GLOSSARY are added. If both have the word with different pronunciations, GLOSSARY keeps its own and the clash is printed as a `conflict`. `--overwrite` makes SOURCE win instead. |
 | Merging several sources one after another | Without `--overwrite`, whichever is merged first wins a clash, so run each with `--dry-run` and read the conflicts. To make one source win, merge it last with `--overwrite`. |
 | A blank row already in GLOSSARY | Counts as an existing decision ("keep Kokoro's pronunciation") and is kept, even against a filled-in source entry, unless `--overwrite`. |
-
-**Known limitation:** `update_glossary.py` copies only filled-in entries from the source. If you reviewed a staging
-glossary and chose Kokoro's own pronunciation for a word (a blank row), that choice is not copied across. To record
-it in the main glossary, add the row by hand (`Karn,`), otherwise a later book that respells the word will fill it.
+| A blank row in SOURCE | Copied when SOURCE is a glossary (`word,pronunciation`), because there it means you reviewed the word and chose Kokoro's own pronunciation. With `--overwrite` it also replaces a respelling in GLOSSARY. Skipped when SOURCE is a book's `words.csv` (it has a `count` column), where blank may only mean the word hasn't been checked. To record those choices, use a staging glossary and `bardoro review`, or add the row by hand (`Karn,`). |
 
 ### Voice profiles
 
@@ -422,7 +419,7 @@ update replaces that folder, so keep your own profiles in `./voices`).
 
 ### `scripts/update_glossary.py SOURCE GLOSSARY` (`bardoro merge`)
 
-Merges a book's pronunciations, or a staging glossary, into a shared series glossary. Only filled-in entries are copied. Existing entries in the target win unless `--overwrite`, and every clash is printed. Blank rows already in the target are kept (they mean Kokoro's own pronunciation was chosen). See "Maintaining one glossary for a series" for the full ordering rules.
+Merges a book's pronunciations, or a staging glossary, into a shared series glossary. Filled-in entries are copied, and so are blank rows from another glossary (Kokoro's own pronunciation was chosen); blank rows in a book's `words.csv` are skipped. Existing entries in the target win unless `--overwrite`, and every clash is printed. Blank rows already in the target are kept. See "Maintaining one glossary for a series" for the full ordering rules.
 
 | Flag | Meaning |
 |---|---|
@@ -480,6 +477,9 @@ tests/            smoke test and a fake Kokoro server
 ```bash
 tests/smoke_test.sh        # runs everything against a fake server; should end with ALL OK
 ```
+
+Woodpecker CI (`.woodpecker/tests.yaml`) runs the same test on every pull request and on `main`, with Python 3.9 and
+3.14.
 
 Every script exits with status 0 on success and non-zero on any error, with the reason on stderr.
 

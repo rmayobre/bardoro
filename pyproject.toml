@@ -3,7 +3,7 @@
 # for plain pip, and tests/smoke_test.sh checks that the two stay in sync.
 [project]
 name = "bardoro"
-version = "0.1.0"
+version = "0.1.1"
 description = "Turn an epub into a chaptered .m4b audiobook through a Kokoro-FastAPI server, with fixed pronunciations for invented names."
 readme = "README.md"
 license = { file = "LICENSE" }

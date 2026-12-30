@@ -13,10 +13,12 @@ A bare name (no folder, no .csv) is looked up in ./glossaries, then your user gl
 created in ./glossaries. With --user the result always goes to your user glossary folder (see `resources.py user`),
 which every project shares; if only ./glossaries has that name, it is the starting point and is left unchanged.
 
-Only entries with a filled-in pronunciation are copied. Existing glossary entries are kept unless --overwrite
-is given; conflicts are always reported. Blank rows already in the glossary (words reviewed where Kokoro's own
-pronunciation was chosen) are preserved, and win over a book's respelling unless --overwrite. The glossary is
-written as a `word,pronunciation` CSV sorted by word.
+Filled-in pronunciations are always copied. A blank row is copied only from another glossary, that is a CSV without
+a `count` column, where blank means "reviewed, keep Kokoro's own pronunciation". In a book's words.csv (which has a
+`count` column) and in other formats, blank may just mean nobody has looked at the word yet, so it is skipped.
+
+Existing glossary entries, blank ones included, are kept unless --overwrite is given; conflicts are always reported.
+The glossary is written as a `word,pronunciation` CSV sorted by word.
 """
 import argparse
 import csv
@@ -25,6 +27,19 @@ from pathlib import Path
 
 from epub_to_kokoro import load_pronunciations
 import resources
+
+
+def is_glossary_csv(path):
+    """True for a `word,pronunciation` CSV. A `count` column marks a book's words.csv, whose blanks may be unreviewed."""
+    if Path(path).suffix.lower() != ".csv":
+        return False
+    with open(path, newline="", encoding="utf-8-sig") as f:
+        header = [h.strip().lower() for h in next(csv.reader(f), [])]
+    return "word" in header and "count" not in header
+
+
+def describe(spoken):
+    return repr(spoken) if spoken else "Kokoro's own pronunciation"
 
 
 def main():
@@ -50,7 +65,12 @@ def main():
         gloss_path = resources.user_glossaries() / f"{Path(args.glossary).stem}.csv"
         if gloss_path.exists():
             read_path = gloss_path
-    source = load_pronunciations(args.source)
+    source = load_pronunciations(args.source, keep_blank=True)
+    if not is_glossary_csv(args.source):
+        skipped = sum(not spoken for spoken in source.values())
+        source = {word: spoken for word, spoken in source.items() if spoken}
+        if skipped:
+            print(f"{skipped} blank rows skipped: only a reviewed glossary's blanks count as decisions")
     # keep blank rows: they record "reviewed, Kokoro's own pronunciation is fine" and must survive a rewrite
     glossary = load_pronunciations(read_path, keep_blank=True) if read_path.exists() else {}
 
@@ -61,11 +81,10 @@ def main():
             added.append(word)
         elif glossary[word] != spoken:  # includes a blank glossary entry: that decision is kept unless --overwrite
             if args.overwrite:
-                changed.append(f"{word}: {glossary[word]!r} -> {spoken!r}")
+                changed.append(f"{word}: {describe(glossary[word])} -> {describe(spoken)}")
                 glossary[word] = spoken
             else:
-                kept = glossary[word] or "Kokoro's own pronunciation"
-                conflicts.append(f"{word}: keeping {kept!r}, book has {spoken!r}")
+                conflicts.append(f"{word}: keeping {describe(glossary[word])}, source has {describe(spoken)}")
 
     print(f"{len(added)} added, {len(changed)} replaced, {len(conflicts)} conflicts kept as-is, "
           f"{len(glossary)} total in glossary")

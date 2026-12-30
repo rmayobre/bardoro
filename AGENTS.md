@@ -46,6 +46,7 @@ voices/                    shared voice profiles, one JSON per voice (tracked); 
 books/                     source epubs (git-ignored; copyrighted)
 <outdir>/<slug>.m4b      finished audiobook; <outdir> is the current directory or --output-dir (git-ignored)
 <outdir>/<slug>_work/    per book: words.csv (TRACKED), chapters/, convert.log (kept so chapters can be redone)
+.woodpecker/tests.yaml     Woodpecker CI: runs the smoke test on pull requests and main (Python 3.9 and 3.14)
 tests/                     smoke_test.sh + fake_kokoro_server.py (no real TTS or network needed)
 ```
 
@@ -95,7 +96,8 @@ unless the user asks, because full runs take a long time.
   concat lists, sanitised work-folder names, and quote every shell variable.
 - **Pronunciation files:** `.csv` (`word,count,pronunciation` or `word,pronunciation`), `.json`, `.py` (parsed with
   `ast.literal_eval`, never executed), or `.txt` (`word = pronunciation`). Blank pronunciations are ignored (blank = keep Kokoro's own
-  pronunciation; glossaries keep blank rows to record that a word was reviewed). Several
+  pronunciation; glossaries keep blank rows to record that a word was reviewed, and `update_glossary.py` copies them from
+  a glossary but not from a `words.csv`, told apart by its `count` column). Several
   files can be given; later ones win. Replacement is whole-word, case-sensitive, longest match first.
 - **Speed vs. tempo:** keep the server `--speed` at 1.0 and use `--tempo` (ffmpeg) to slow delivery. Heavy server-side
   slowing and exaggerated voicepacks caused mispronunciations earlier.

@@ -33,7 +33,7 @@ if sys.version_info < (3, 9):
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
-VERSION = "0.1.0"  # keep in step with pyproject.toml and .claude-plugin/plugin.json (the smoke test checks)
+VERSION = "0.1.1"  # keep in step with pyproject.toml and .claude-plugin/plugin.json (the smoke test checks)
 
 # command -> (script, one-line summary, extra args put before the user's)
 COMMANDS = {

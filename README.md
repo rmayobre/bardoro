@@ -180,7 +180,11 @@ merging several of them rarely clashes.
 ### Where glossaries live
 
 No glossaries ship with Bardoro: you build your own from your books, or download a shared set and drop the `.csv`
-files into one of these folders. A bare glossary name such as `magic-the-gathering` (for `--glossary`,
+files into one of these folders. [book-glossaries](https://github.com/rmayobre/book-glossaries) has sets for Warcraft
+and Magic: The Gathering, and its [format guide](https://github.com/rmayobre/book-glossaries/blob/main/FORMAT.md)
+explains how to lay out a glossary repository of your own.
+
+A bare glossary name such as `magic-the-gathering` (for `--glossary`,
 `test_glossary.py`, `review_pronunciations.py` and `update_glossary.py`) is looked up in two folders, and the first
 match wins:
 

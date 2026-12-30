@@ -3,7 +3,7 @@
 # Builds a tiny epub whose title has an apostrophe, runs both wrapper phases, and verifies that
 # pronunciations were applied, chapters were produced, and the .m4b has chapter markers.
 #
-# usage: tests/smoke_test.sh          (needs: python deps from scripts/requirements.txt, ffmpeg, ffprobe)
+# usage: tests/smoke_test.sh          (needs: python deps from scripts/requirements.txt, ffmpeg, ffprobe, git)
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -244,7 +244,7 @@ python "$TMP/scripts/epub_to_kokoro.py" "$EPUB" --url "ftp://nope" --work "$TMP/
 grep -q "http://" "$TMP/url.err" || { echo "bad URL message missing"; exit 1; }
 python "$TMP/scripts/epub_to_kokoro.py" "$TMP/missing.epub" 2> "$TMP/miss.err" && { echo "missing epub must fail"; exit 1; } || true
 grep -q "Epub not found" "$TMP/miss.err"
-( cd "$TMP" && for m in bardoro deps resources voice_profiles epub_to_kokoro find_unknown_words test_glossary test_pronunciation review_pronunciations update_glossary; do
+( cd "$TMP" && for m in bardoro deps resources voice_profiles epub_to_kokoro find_unknown_words test_glossary test_pronunciation review_pronunciations update_glossary glossary_sources; do
     PYTHONPATH="$TMP/scripts" python -c "import $m" || exit 1; done )   # importing must not run anything
 
 echo "== user glossary folder: searched after ./glossaries, written with --user"
@@ -265,6 +265,85 @@ grep -q "^Urza,Er-zuh$" "$UG/series.csv" && grep -q "^Kroog,Kroo-g$" "$UG/series
 cmp -s "$TMP/series.before" "$TMP/ug/glossaries/series.csv" || { echo "--user must not modify the local glossary"; exit 1; }
 (cd "$TMP/ug" && "$TMP/scripts/bardoro" user-dir | grep -q "$UG") || { echo "bardoro user-dir failed"; exit 1; }
 export BARDORO_HOME="$TMP/no-user-glossaries"
+
+echo "== shared glossary repositories: add, list, use in a book, update, remove"
+export BARDORO_HOME="$TMP/shared home"      # a space on purpose
+unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE
+R="$TMP/upstream/names"; mkdir -p "$R/glossaries" "$TMP/sp"
+G() { git -C "$R" -c user.name=t -c user.email=t@example.test -c commit.gpgsign=false "$@"; }
+manifest() { printf '{"format": %s, "name": "T", "glossaries": {"saga": {"title": "Saga", "language": "en"}}}\n' "$1" > "$R/glossaries.json"; }
+git init -q "$R"; manifest 1
+printf 'word,pronunciation\nMishra,Shared-ruh\nTocasia,Toh-kay-zhuh\nUrza,Shared-zuh\n' > "$R/glossaries/saga.csv"
+G add -A; G commit -qm one
+# git fetches https://glossaries.test/ from the local folder, so the real https-only check runs without a network
+export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0="url.file://$TMP/upstream/.insteadOf" GIT_CONFIG_VALUE_0="https://glossaries.test/"
+export GIT_ALLOW_PROTOCOL="file"
+cd "$TMP/sp"; GS=(python "$TMP/scripts/glossary_sources.py"); fail() { echo "$1"; exit 1; }
+SRC="$BARDORO_HOME/sources/names"
+"${GS[@]}" check "$R" | grep "^OK" >/dev/null || fail "a valid repository failed the check"
+for bad in "file://$R" "$R" "ext::sh -c true" "--upload-pack=x" "https://me:secret@glossaries.test/names" "http://glossaries.test/names"; do
+  "${GS[@]}" add -- "$bad" >/dev/null 2>&1 && fail "address must be refused: $bad"
+done
+"${GS[@]}" add https://glossaries.test/names | grep "Glossaries: saga" >/dev/null || fail "add did not list the glossary"
+"${GS[@]}" add https://glossaries.test/names 2>/dev/null && fail "adding twice must fail"
+"${GS[@]}" list | grep "saga  (3 words)  Saga" >/dev/null || fail "list does not show the shared glossary"
+[ -z "$(ls -A "$BARDORO_HOME/sources" | grep adding || true)" ] || fail "temporary download left behind"
+
+mkdir -p glossaries; printf 'word,pronunciation\nUrza,\n' > glossaries/saga.csv   # blank: cancel the shared respelling
+: > "$TMP/requests.log"
+"$W" "$EPUB" shared --glossary saga >/dev/null 2>&1
+PIN=shared_work/shared-glossaries/names/saga.csv
+grep -q "Shared-ruh" "$PIN" || fail "starting a book did not copy the shared glossary"
+sed -i 's/Shared-ruh/Newer-ruh/' "$R/glossaries/saga.csv"; G commit -qam two
+"$W" "$EPUB" shared --glossary saga >/dev/null
+grep -q "Shared-ruh" "$TMP/requests.log" && ! grep -q "Newer-ruh" "$TMP/requests.log" || fail "a started book must keep its version"
+grep -q "Urza" "$TMP/requests.log" && ! grep -q "Shared-zuh" "$TMP/requests.log" || fail "your own blank row must cancel the shared respelling"
+"$W" "$EPUB" shared --glossary saga --update-glossaries >/dev/null 2>&1
+grep -q "Newer-ruh" "$PIN" || fail "--update-glossaries did not renew the copy"
+
+echo "== shared glossaries: offline, newer format, edited copy"
+mv "$TMP/upstream" "$TMP/offline"
+"$W" "$EPUB" shared2 --glossary names/saga > /dev/null 2> "$TMP/off.err"
+grep -q "WARNING: could not update" "$TMP/off.err" && grep -q "Newer-ruh" shared2_work/shared-glossaries/names/saga.csv || fail "offline should use the downloaded copy"
+mv "$TMP/offline" "$TMP/upstream"
+"${GS[@]}" update | grep "already up to date" >/dev/null || fail "update without changes"
+manifest 2; G commit -qam three; OLD=$(git -C "$SRC" rev-parse HEAD)
+"${GS[@]}" update 2> "$TMP/fmt.err" && fail "a newer format must be refused"
+grep -q "Update Bardoro" "$TMP/fmt.err" && [ "$(git -C "$SRC" rev-parse HEAD)" = "$OLD" ] || fail "a newer format must keep the old version"
+manifest 1; printf 'Zegon,Zee-gon\n' >> "$R/glossaries/saga.csv"; G commit -qam four
+echo "Mine,Mine" >> "$SRC/glossaries/saga.csv"
+"${GS[@]}" update >/dev/null 2>&1 && fail "update must not discard edits"
+"${GS[@]}" remove names >/dev/null 2>&1 && fail "remove must not discard edits without --force"
+git -C "$SRC" checkout -q -- .
+"${GS[@]}" update | grep "updated to" >/dev/null || fail "update did not fetch the new version"
+
+echo "== shared glossaries: merge and review write to your own glossary only"
+printf 'word,pronunciation\nMishra,Mine-ruh\nTocasia,Toh-kay-zhuh\nKroog,Kroo-g\n' > "$TMP/mine.csv"
+rm glossaries/saga.csv
+"${UPD[@]}" "$TMP/mine.csv" saga | grep "1 added, 0 replaced, 1 conflicts" >/dev/null || fail "merge should compare with the shared glossary"
+[ "$(cat glossaries/saga.csv)" = "$(printf 'word,pronunciation\nKroog,Kroo-g')" ] || fail "only new words belong in your own glossary"
+"${UPD[@]}" "$TMP/mine.csv" "$SRC/glossaries/saga.csv" >/dev/null 2>&1 && fail "the downloaded copy must not be edited"
+rm glossaries/saga.csv
+python "$TMP/scripts/test_glossary.py" saga --words Mishra --out-dir "$TMP/gtests" >/dev/null
+printf '1\n' | AUDIO_PLAYER=true python "$TMP/scripts/review_pronunciations.py" "$TMP/gtests/saga" >/dev/null
+[ "$(cat "$BARDORO_HOME/glossaries/saga.csv")" = "$(printf 'word,pronunciation\nMishra,')" ] || fail "review should save the choice to your own glossary"
+[ -z "$(git -C "$SRC" status --porcelain)" ] || fail "the downloaded copy was changed"
+
+echo "== shared glossaries: same name twice, links, format check, remove"
+"${GS[@]}" add https://glossaries.test/names --name other >/dev/null
+"$W" "$EPUB" shared3 --glossary saga > /dev/null 2> "$TMP/amb.err"
+grep -q "names/saga, other/saga" "$TMP/amb.err" || fail "an ambiguous name must be reported"
+"$W" "$EPUB" shared3 --glossary saga >/dev/null 2>&1 && fail "an ambiguous name must stop the conversion"
+"${GS[@]}" remove other >/dev/null
+ln -s /etc/passwd "$R/glossaries/evil.csv"; printf 'word,pronunciation\nb,\na,x\na,y\n' > "$R/glossaries/Bad_Name.csv"
+"${GS[@]}" check "$R" > "$TMP/check.out" && fail "a bad repository passed the check"
+for want in "evil.csv: is a link" "Bad_Name.csv is not listed" "lowercase" "alphabetical" "listed twice"; do
+  grep -q "$want" "$TMP/check.out" || fail "check did not report: $want"
+done
+"${GS[@]}" remove names >/dev/null; ! test -e "$SRC" || fail "remove left the copy behind"
+"$W" "$EPUB" shared --glossary saga >/dev/null || fail "a started book must still work after remove"
+unset GIT_CONFIG_COUNT GIT_CONFIG_KEY_0 GIT_CONFIG_VALUE_0 GIT_ALLOW_PROTOCOL
+cd "$TMP"; export BARDORO_HOME="$TMP/no-user-glossaries"
 
 echo "== bardoro command: help, dispatch, symlinked install, plugin manifests"
 B="$TMP/scripts/bardoro"

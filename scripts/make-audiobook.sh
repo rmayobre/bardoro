@@ -11,8 +11,9 @@
 #
 # EPUB may be a bare file name: it is looked for in the current directory and ./books.
 # usage: scripts/make-audiobook.sh EPUB SLUG [options] [-- extra epub_to_kokoro.py args]
-#   --glossary NAME   glossary file, or a name found in ./glossaries or your user glossary folder
-#                     (repeatable), applied first; the book's words.csv always wins
+#   --glossary NAME   glossary file, or a name found in ./glossaries, your user glossary folder or a followed
+#                     glossary repository (repeatable), applied first; the book's words.csv always wins
+#   --update-glossaries  get the latest version of shared glossaries (a book otherwise keeps the one it started with)
 #   --url URL         Kokoro server URL (default: $KOKORO_URL)
 #   --output-dir DIR  where the .m4b and <slug>_work/ go (default: current directory)
 #   --list            only preview which sections would be read
@@ -47,17 +48,18 @@ fi
 if [ "${1:-}" = "--list-profiles" ]; then
   exec "$PY" "$TOOLS/voice_profiles.py" list
 fi
-case "${1:-}" in -h|--help) sed -n '2,34p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;; esac
-if [ $# -lt 2 ]; then sed -n '2,34p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 1; fi
+case "${1:-}" in -h|--help) sed -n '2,27p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;; esac
+if [ $# -lt 2 ]; then sed -n '2,27p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 1; fi
 EPUB="$1"; SLUG="$2"; shift 2
 
-URL="${KOKORO_URL:-}"; GLOSSARIES=(); LIST=0; REFRESH=0; PROFILE=""; OUTDIR="$PWD"; EXTRA=()
+URL="${KOKORO_URL:-}"; GLOSSARIES=(); LIST=0; REFRESH=0; PROFILE=""; RENEW=0; OUTDIR="$PWD"; EXTRA=()
 while [ $# -gt 0 ]; do
   case "$1" in
     --glossary) GLOSSARIES+=("$2"); shift 2 ;;
     --url)      URL="$2"; shift 2 ;;
     --list)     LIST=1; shift ;;
     --refresh)  REFRESH=1; shift ;;
+    --update-glossaries) RENEW=1; shift ;;
     --profile)  PROFILE="$2"; shift 2 ;;
     --output-dir) OUTDIR="$2"; shift 2 ;;
     --)         shift; EXTRA=("$@"); break ;;
@@ -90,9 +92,17 @@ if [ "$LIST" -eq 1 ]; then
   exec "$PY" "$TOOLS/epub_to_kokoro.py" "$EPUB" --list
 fi
 
+# prints the file to apply for each --glossary; shared ones are updated and copied into $OUT on first use
+glossary_files() {
+  [ ${#GLOSSARIES[@]} -eq 0 ] && return 0
+  local renew=(); [ "$RENEW" -eq 1 ] && renew=(--renew)
+  "$PY" "$TOOLS/glossary_sources.py" for-book --work "$OUT" ${renew[@]+"${renew[@]}"} -- "${GLOSSARIES[@]}"
+}
+
 # ---- Phase 1: find unrecognised words ----
 if [ ! -f "$WORDS" ] || [ "$REFRESH" -eq 1 ]; then
   "$PY" "$TOOLS/find_unknown_words.py" "$EPUB" --out "$WORDS"
+  glossary_files >/dev/null || echo "Fix the glossary problem above before the next run." >&2
   echo
   echo "Wrote $WORDS"
   echo "Next: fill in the 'pronunciation' column (leave blank where a word already sounds right),"
@@ -107,15 +117,10 @@ if [ -z "$URL" ]; then
 fi
 
 PRON=()
-for g in ${GLOSSARIES[@]+"${GLOSSARIES[@]}"}; do
-  # a glossary is a path, or a name found in ./glossaries or the user glossary folder
-  if [ -f "$g" ]; then PRON+=("$g")
-  else
-    FOUND="$("$PY" "$TOOLS/resources.py" glossary "$g" || true)"
-    [ -n "$FOUND" ] || { echo "Glossary not found: $g (looked in: $("$PY" "$TOOLS/resources.py" where | sed -n 's/^glossaries: //p'))" >&2; exit 1; }
-    PRON+=("$FOUND")
-  fi
-done
+FOUND="$(glossary_files)" || exit 1
+while IFS= read -r g; do
+  [ -z "$g" ] || PRON+=("$g")
+done <<< "$FOUND"
 PRON+=("$WORDS")
 
 exec "$PY" "$TOOLS/epub_to_kokoro.py" "$EPUB" \

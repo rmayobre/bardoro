@@ -179,10 +179,8 @@ merging several of them rarely clashes.
 
 ### Where glossaries live
 
-No glossaries ship with Bardoro: you build your own from your books, or download a shared set and drop the `.csv`
-files into one of these folders. [book-glossaries](https://github.com/rmayobre/book-glossaries) has sets for Warcraft
-and Magic: The Gathering, and its [format guide](https://github.com/rmayobre/book-glossaries/blob/main/FORMAT.md)
-explains how to lay out a glossary repository of your own.
+No glossaries ship with Bardoro: you build your own from your books, or
+[follow a shared set](#following-shared-glossaries).
 
 A bare glossary name such as `magic-the-gathering` (for `--glossary`,
 `test_glossary.py`, `review_pronunciations.py` and `update_glossary.py`) is looked up in two folders, and the first
@@ -201,6 +199,37 @@ bardoro merge some-book_work/words.csv magic-the-gathering --user
 
 If only `./glossaries` has a glossary of that name, `--user` starts from it and leaves it unchanged. `bardoro where`
 lists the folders in search order. Glossaries are never kept in the skill or plugin folder, which updates replace.
+
+### Following shared glossaries
+
+A glossary repository is a git repository of pronunciations that you can follow. Add it once, then use its glossaries by
+name. [book-glossaries](https://github.com/rmayobre/book-glossaries) has sets for Warcraft and Magic: The Gathering.
+
+```bash
+bardoro glossaries add https://github.com/rmayobre/book-glossaries
+bardoro make "Some Book.epub" some-book --glossary warcraft
+```
+
+| Command | What it does |
+|---|---|
+| `bardoro glossaries add URL [--name NAME]` | Follow a repository. Private ones work too, using the git login already on your computer. |
+| `bardoro glossaries list` | Show every glossary you have, where it comes from and the date of the version you have. |
+| `bardoro glossaries update [NAME ...]` | Get the latest version of all followed repositories, or of the ones you name. |
+| `bardoro glossaries remove NAME` | Stop following a repository and delete the downloaded copy. |
+| `bardoro glossaries check [DIR]` | Test a glossary repository of your own against the format. |
+
+- **Updates:** Bardoro looks for a newer version the first time a book uses a shared glossary, then keeps that version for
+  the whole book, so a name can't change halfway through. If you are offline it warns you and uses the copy it has. To
+  update partway through a book, add `--update-glossaries` to `bardoro make`; finished chapters stay as they are.
+- **Your own changes:** the downloaded copy is never edited. A glossary of yours with the same name, in `./glossaries` or
+  your user glossary folder, is applied on top, so it only needs the words you want to change. A blank pronunciation there
+  cancels the shared one and goes back to Kokoro's own. `bardoro merge` and `bardoro review` save to your glossary.
+- **Same name in two repositories:** use the full name, such as `--glossary book-glossaries/warcraft`.
+- **Safety:** addresses must be `https` or `ssh`, only CSV and JSON files are read, and nothing in a repository is run.
+
+To share your own, lay out a repository as the
+[format guide](https://github.com/rmayobre/book-glossaries/blob/main/FORMAT.md) describes, and run
+`bardoro glossaries check` in it.
 
 **Which file wins** (the order matters):
 
@@ -275,6 +304,7 @@ script unchanged, so `bardoro COMMAND --help` shows that command's flags, and th
 | `bardoro test-glossary [FILE ...]` | `test_glossary.py` | Render a glossary into one audio file for review |
 | `bardoro review [DIR ...]` | `review_pronunciations.py` | Choose between clips; updates the glossary |
 | `bardoro merge SOURCE GLOSSARY` | `update_glossary.py` | Merge a book's `words.csv` into a series glossary |
+| `bardoro glossaries {add,list,update,remove,check}` | `glossary_sources.py` | Follow shared glossary repositories (see [Following shared glossaries](#following-shared-glossaries)) |
 | `bardoro voices {list,show,new}` | `voice_profiles.py` | Manage voice profiles |
 | `bardoro play FILE` | `play_audio.py` | Play an audio file |
 | `bardoro check [--url URL]` | `check_setup.py` | Verify Python, packages, ffmpeg and the server |
@@ -297,6 +327,7 @@ looked for in the current folder and `./books`.
 | Flag | Meaning |
 |---|---|
 | `--glossary FILE` | Shared pronunciations applied first: a path, or a bare name found in `./glossaries` or your user glossary folder. Repeatable; later files override earlier ones and the book's `words.csv` always wins (see "Maintaining one glossary for a series"). |
+| `--update-glossaries` | Get the latest version of shared glossaries. Without it, a book keeps the version it started with. |
 | `--url URL` | Kokoro server URL. Default: `$KOKORO_URL`. |
 | `--output-dir DIR` | Where `<slug>.m4b` and `<slug>_work/` go. Default: the current directory. |
 | `--list` | Only preview which sections would be read. |
@@ -417,6 +448,12 @@ Manages voice profiles in `./voices` and the shipped `voices/`: `list` shows eve
 `--bass-db`, `--fx on|off`, `--force` to overwrite, `--shared` to save into the shipped `voices/` instead; a plugin
 update replaces that folder, so keep your own profiles in `./voices`).
 
+### `scripts/glossary_sources.py {add,list,update,remove,check}` (`bardoro glossaries`)
+
+Follows shared glossary repositories, or checks one; see [Following shared glossaries](#following-shared-glossaries).
+`add` takes `--name NAME`, and `remove` takes `--force` to delete a downloaded copy you edited. Needs `git`. Downloaded
+copies are kept in `sources/` beside your user glossary folder.
+
 ### `scripts/update_glossary.py SOURCE GLOSSARY` (`bardoro merge`)
 
 Merges a book's pronunciations, or a staging glossary, into a shared series glossary. Filled-in entries are copied, and so are blank rows from another glossary (Kokoro's own pronunciation was chosen); blank rows in a book's `words.csv` are skipped. Existing entries in the target win unless `--overwrite`, and every clash is printed. Blank rows already in the target are kept. See "Maintaining one glossary for a series" for the full ordering rules.
@@ -428,7 +465,8 @@ Merges a book's pronunciations, or a staging glossary, into a shared series glos
 | `--user` | Write to your user glossary folder instead (see [Where glossaries live](#where-glossaries-live)). If only `./glossaries` has that name, it is the starting point and is left unchanged. |
 
 `GLOSSARY` can be a path or a bare name. A bare name is looked up in `./glossaries`, then your user glossary folder; a
-new name is created in `./glossaries` (or the user folder with `--user`).
+new name is created in `./glossaries` (or the user folder with `--user`). If a followed repository has that name, only
+words it lacks, or that you change with `--overwrite`, are saved to your own glossary.
 
 ### `scripts/check_setup.py` (`bardoro check`)
 
@@ -470,7 +508,7 @@ tests/            smoke test and a fake Kokoro server
 | Chapter missing or wrong order | Run with `--list` and adjust the section patterns at the top of `epub_to_kokoro.py`. |
 | Interrupted run | Rerun the same command; finished chapters and chunks are reused. |
 | `bardoro: command not found` | Run `./install.sh`, then add `~/.local/bin` to your `PATH` as it suggests and open a new terminal. Or run `scripts/bardoro` from this folder. |
-| `Glossary not found` | Check the name with `bardoro where` and `ls ./glossaries`, or pass the full path. |
+| `Glossary not found` | Check the name with `bardoro glossaries list`, or pass the full path. |
 
 ## Tests
 

@@ -48,7 +48,7 @@ voices/                    shared voice profiles, one JSON per voice (tracked); 
 books/                     source epubs (git-ignored; copyrighted)
 <outdir>/<slug>.m4b      finished audiobook; <outdir> is the current directory or --output-dir (git-ignored)
 <outdir>/<slug>_work/    per book: words.csv (TRACKED), chapters/, convert.log (kept so chapters can be redone)
-.woodpecker/tests.yaml     Woodpecker CI: runs the smoke test on pull requests and main (Python 3.9 and 3.14)
+.github/workflows/tests.yml GitHub Actions: runs the smoke test on pull requests and main (Python 3.9 and 3.14)
 tests/                     smoke_test.sh + fake_kokoro_server.py (no real TTS or network needed)
 ```
 

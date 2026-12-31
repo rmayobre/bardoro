@@ -17,7 +17,7 @@ concurrency:
 jobs:
   smoke-test:
     name: Smoke test (Python ${{ matrix.python-version }})
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04   # not ubuntu-latest: newer images have no Python 3.9 build
     timeout-minutes: 10
     strategy:
       fail-fast: false

@@ -1,0 +1,79 @@
+# Publishes a GitHub release for each new version. On every push to main it reads the version from
+# .claude-plugin/plugin.json; if vX.Y.Z has no release yet, it runs the smoke test on the commit that brought that
+# version to main, then publishes that commit. Nothing happens when the version is already released.
+# Notes come from release-notes/vX.Y.Z.md, or are generated from the merged pull requests when there is no such file.
+name: Release
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:   # to retry by hand from the Actions tab
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish-release
+  cancel-in-progress: false
+
+jobs:
+  check:
+    name: Look for an unreleased version
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
+      commit: ${{ steps.version.outputs.commit }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0   # the whole history, to find the commit that set the version
+          persist-credentials: false
+      - id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          file=.claude-plugin/plugin.json
+          version="$(jq -r .version "$file")"
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::Unexpected version '$version' in $file"; exit 1; }
+          released="$(gh release list --limit 1000 --json tagName --jq '.[].tagName')"
+          if grep -Fxq "v$version" <<< "$released"; then
+            echo "v$version is already released."
+            exit 0
+          fi
+          commit="$(git log --first-parent -1 --format=%H -S"\"version\": \"$version\"" -- "$file")"
+          [ -n "$commit" ] || { echo "::error::No commit on main sets version $version"; exit 1; }
+          echo "v$version will be released from $commit."
+          echo "tag=v$version" >> "$GITHUB_OUTPUT"
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
+
+  test:
+    name: Test
+    needs: check
+    if: needs.check.outputs.tag != ''
+    uses: ./.github/workflows/tests.yml
+    with:
+      ref: ${{ needs.check.outputs.commit }}
+
+  publish:
+    name: Publish
+    needs: [check, test]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write   # create the tag and the release
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.check.outputs.tag }}
+          COMMIT: ${{ needs.check.outputs.commit }}
+        run: |
+          set -euo pipefail
+          notes=(--generate-notes)
+          if [ -f "release-notes/$TAG.md" ]; then notes=(--notes-file "release-notes/$TAG.md"); fi
+          gh release create "$TAG" --target "$COMMIT" --title "$TAG" "${notes[@]}"

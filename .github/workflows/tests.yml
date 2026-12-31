@@ -6,6 +6,12 @@ on:
   pull_request:
   push:
     branches: [main]
+  workflow_call:   # release.yml tests a commit before publishing it
+    inputs:
+      ref:
+        description: Commit to test
+        type: string
+        required: true
 
 permissions:
   contents: read
@@ -26,6 +32,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
+          ref: ${{ inputs.ref }}   # empty except for a release: then the commit that triggered the run
           persist-credentials: false
       - uses: actions/setup-python@v7
         with:

@@ -474,7 +474,7 @@ tests/            smoke test and a fake Kokoro server
 tests/smoke_test.sh        # runs everything against a fake server; should end with ALL OK
 ```
 
-Woodpecker CI (`.woodpecker/tests.yaml`) runs the same test on every pull request and on `main`, with Python 3.9 and
+GitHub Actions (`.github/workflows/tests.yml`) runs the same test on every pull request and on `main`, with Python 3.9 and
 3.14.
 
 Every script exits with status 0 on success and non-zero on any error, with the reason on stderr.

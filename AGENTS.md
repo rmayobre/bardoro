@@ -47,6 +47,8 @@ books/                     source epubs (git-ignored; copyrighted)
 <outdir>/<slug>.m4b      finished audiobook; <outdir> is the current directory or --output-dir (git-ignored)
 <outdir>/<slug>_work/    per book: words.csv (TRACKED), chapters/, convert.log (kept so chapters can be redone)
 .github/workflows/tests.yml GitHub Actions: runs the smoke test on pull requests and main (Python 3.9 and 3.14)
+.github/workflows/release.yml GitHub Actions: publishes a release when main has a version that isn't released yet
+release-notes/             one vX.Y.Z.md per release, used as the text of the GitHub release
 tests/                     smoke_test.sh + fake_kokoro_server.py (no real TTS or network needed)
 ```
 
@@ -138,6 +140,8 @@ root loads as a single skill. Keep these true (the smoke test checks most of the
 - The `name` in `SKILL.md`, `plugin.json` and the marketplace entry stay the same.
 - `version` in `plugin.json`, `pyproject.toml` and `scripts/bardoro.py` stays in step. Users stay on a plugin
   version until it changes, so bump all three when a change should reach plugin users.
+  Merging a new version to main publishes it as a GitHub release, so add `release-notes/vX.Y.Z.md` in the same change
+  (without it, the notes are generated from the merged pull requests).
 - Never write user data into the skill folder by default: a plugin update replaces it. User-wide glossaries go in
   `resources.user_glossaries()` (`update_glossary.py --user`).
 - No top-level `bin/` directory: claude.ai and Cowork refuse to install a plugin that has one. The human command lives

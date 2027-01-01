@@ -9,6 +9,8 @@ bardoro: one command for every Bardoro tool, so you do not have to remember scri
   bardoro test-glossary [FILE ...]   render a glossary into one reviewable audio file (test_glossary.py)
   bardoro review [TEST_DIR ...]      pick the better clip of each pair, update the glossary (review_pronunciations.py)
   bardoro merge SOURCE GLOSSARY      merge a book's pronunciations into a series glossary (update_glossary.py)
+  bardoro glossaries {add,list,update,remove,check}
+                                     follow shared glossary repositories (glossary_sources.py)
   bardoro voices {list,show,new}     manage voice profiles (voice_profiles.py)
   bardoro play FILE                  play an audio file (play_audio.py)
   bardoro check [--url URL]          verify Python, packages, ffmpeg and optionally the server (check_setup.py)
@@ -33,7 +35,7 @@ if sys.version_info < (3, 9):
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
-VERSION = "0.1.1"  # keep in step with pyproject.toml and .claude-plugin/plugin.json (the smoke test checks)
+VERSION = "0.2.0"  # keep in step with pyproject.toml and .claude-plugin/plugin.json (the smoke test checks)
 
 # command -> (script, one-line summary, extra args put before the user's)
 COMMANDS = {
@@ -44,6 +46,7 @@ COMMANDS = {
     "test-glossary": ("test_glossary.py", "render a glossary into one reviewable audio file", []),
     "review": ("review_pronunciations.py", "pick the better clip of each pair and update the glossary", []),
     "merge": ("update_glossary.py", "merge a book's words.csv into a series glossary", []),
+    "glossaries": ("glossary_sources.py", "follow shared glossary repositories, or check one", []),
     "voices": ("voice_profiles.py", "list, show or create voice profiles", []),
     "play": ("play_audio.py", "play an audio file", []),
     "check": ("check_setup.py", "verify Python, packages, ffmpeg (and the server with --url)", []),
@@ -54,7 +57,7 @@ COMMANDS = {
 # other names people are likely to type
 ALIASES = {
     "audiobook": "make", "find-words": "words", "test": "say", "pronounce": "say",
-    "update-glossary": "merge", "voice": "voices", "setup": "check", "doctor": "check",
+    "update-glossary": "merge", "voice": "voices", "glossary": "glossaries", "setup": "check", "doctor": "check",
 }
 
 

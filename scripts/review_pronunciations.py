@@ -26,9 +26,9 @@ Choices are saved to review_results.json after every word, so you can quit and r
 updated once every word has been decided, or earlier with --apply. Needs a terminal to answer in and an audio player
 (see play_audio.py --list-players). Note: a book's own <slug>_work/words.csv is applied after the glossary and
 still wins for that book, so edit it too if a book already carries the old respelling.
+A glossary from a followed repository is never edited: your choices go in your own glossary of the same name.
 """
 import argparse
-import csv
 import json
 import random
 import sys
@@ -38,6 +38,7 @@ from pathlib import Path
 from epub_to_kokoro import load_pronunciations
 from play_audio import play
 
+import glossary_sources  # noqa: E402
 import resources  # noqa: E402
 
 TESTS_DIR = resources.TEST_DIR   # where test_glossary.py writes (OS temp folder)
@@ -104,12 +105,9 @@ def play_pair(first, second):
 
 def write_glossary(path, updates):
     """Apply {word: respelling or ""} to the glossary CSV, keeping every other row; blank = Kokoro's own."""
-    rows = load_pronunciations(path, keep_blank=True)
+    rows = load_pronunciations(path, keep_blank=True) if path.exists() else {}
     rows.update(updates)
-    with open(path, "w", newline="", encoding="utf-8") as f:
-        wr = csv.writer(f, lineterminator="\n")
-        wr.writerow(["word", "pronunciation"])
-        wr.writerows(sorted(rows.items(), key=lambda kv: kv[0].lower()))
+    glossary_sources.write_table(path, rows)
 
 
 def review_dir(folder, args):
@@ -174,7 +172,10 @@ def review_dir(folder, args):
         return False
 
     updates = {w: ("" if r["choice"] == "native" else r["respelling"]) for w, r in decided.items()}
-    current = load_pronunciations(glossary, keep_blank=True)
+    # for a glossary from a followed repository, `glossary` is your own copy on top, which may not exist yet
+    shared = manifest.get("shared")
+    current = glossary_sources.layered(shared if shared and Path(shared).exists() else None,
+                                       glossary if glossary.exists() or not shared else None)
     changes = {w: v for w, v in updates.items() if current.get(w) != v}
     blanked = [w for w, v in changes.items() if v == ""]
     print(f"\n{glossary.name}: {len(updates)} decided, {len(changes)} change(s), "

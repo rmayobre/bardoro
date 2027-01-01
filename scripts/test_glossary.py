@@ -41,6 +41,7 @@ from test_pronunciation import DEFAULT_SENTENCE, slug
 REPO_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import deps  # noqa: E402
+import glossary_sources  # noqa: E402
 import resources  # noqa: E402
 DEFAULT_OUT_DIR = resources.TEST_DIR   # OS temp folder, cleaned up by the OS
 PAUSE_WITHIN = 0.6   # seconds between the as-written and respelled clip
@@ -48,11 +49,12 @@ PAUSE_BETWEEN = 1.4  # seconds between words
 
 
 def resolve_glossary(arg):
-    """Accept a path, or a bare name such as 'warcraft' (looked up in ./glossaries, then your user glossary folder)."""
-    found = resources.find_glossary(arg)
-    if found:
-        return found
-    sys.exit(f"Glossary not found: {arg} (looked in {', '.join(str(d) for d in resources.search_dirs('glossaries'))})")
+    """Accept a path, or a bare name such as 'warcraft' (./glossaries, your user folder, followed repositories)."""
+    try:
+        found = glossary_sources.find(arg)
+    except glossary_sources.SourceError as e:
+        sys.exit(str(e))
+    return found or sys.exit(glossary_sources.not_found(arg))
 
 
 def render_clip(text, dest, args):
@@ -81,8 +83,10 @@ def make_silence(seconds, like, dest):
          "-t", str(seconds), "-c:a", "flac", str(dest)])
 
 
-def test_glossary(path, args):
-    table = load_pronunciations(path)
+def test_glossary(glossary, args):
+    path = glossary.target()   # where review_pronunciations.py writes choices; not the downloaded copy
+    everything = glossary.table()
+    table = {w: s for w, s in everything.items() if s}
     words = [w for w in table if not args.words or w in args.words]
     missing = [w for w in (args.words or []) if w not in table]
     if missing:
@@ -91,7 +95,7 @@ def test_glossary(path, args):
     if not words:
         log(f"{path.name}: nothing to test")
         return
-    blanks = len(load_pronunciations(path, keep_blank=True)) - len(table)
+    blanks = len(everything) - len(table)
     log(f"{path.name}: {len(words)} of {len(table)} entries"
         + (f" ({blanks} blank entries skipped: Kokoro's own pronunciation is kept)" if blanks else ""))
     if args.list:
@@ -144,7 +148,8 @@ def test_glossary(path, args):
     (out / f"{path.stem}_review.txt").write_text("".join(
         f"{int(off // 60):02d}:{int(off % 60):02d}  {w} -> {s}\n" for off, w, s in offsets))
     (out / "manifest.json").write_text(json.dumps(
-        {"glossary": str(path.resolve()), "entries": manifest}, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+        {"glossary": str(path.resolve()), "shared": str(glossary.base.resolve()) if glossary.base else None,
+         "entries": manifest}, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     log(f"{path.name}: wrote {review} ({fmt_secs(t)}) and its index in {fmt_secs(time.time() - started)}")
 
 
@@ -174,7 +179,8 @@ def main():
         deps.need_binary("ffmpeg")
         deps.need_binary("ffprobe")
 
-    paths = [resolve_glossary(g) for g in args.glossaries] or [f for f, _ in resources.list_files("glossaries", "*.csv")]
+    paths = [resolve_glossary(g) for g in args.glossaries] or [
+        glossary_sources.Glossary(f.stem, own=f) for f, _ in resources.list_files("glossaries", "*.csv")]
     if not paths:
         sys.exit("No glossaries found in " + ", ".join(str(d) for d in resources.search_dirs("glossaries")))
     for p in paths:

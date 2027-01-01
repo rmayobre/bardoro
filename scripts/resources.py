@@ -5,6 +5,7 @@ Find glossaries, voice profiles and epubs. The current directory is always searc
                <user> is $BARDORO_HOME, else $XDG_DATA_HOME/bardoro or ~/.local/share/bardoro (%APPDATA%\\bardoro on
                Windows). It lives outside the skill, so plugin updates never touch it, and every project shares it.
                No glossaries ship with the skill: download or build your own and put them in either folder.
+               Shared glossary repositories are followed in <user>/sources (see glossary_sources.py).
   voices       ./voices/NAME.json,    then <skill>/voices/NAME.json      (or any path to a .json file)
   epubs        the path as given, then ./NAME, ./NAME.epub, ./books/NAME, ./books/NAME.epub
 
@@ -66,6 +67,11 @@ def user_dir():
 
 def user_glossaries():
     return user_dir() / "glossaries"
+
+
+def sources_dir():
+    """Downloaded copies of the followed glossary repositories (see glossary_sources.py)."""
+    return user_dir() / "sources"
 
 
 def search_dirs(kind):
@@ -140,6 +146,7 @@ def main():
     elif cmd == "where":
         for kind in ("glossaries", "voices"):
             print(f"{kind}: " + ", ".join(str(d) for d in search_dirs(kind)))
+        print(f"followed glossary repositories: {sources_dir()}")
     else:
         print(__doc__)
         sys.exit(2)

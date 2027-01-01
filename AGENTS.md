@@ -34,6 +34,7 @@ scripts/
   deps.py                  startup checks: friendly errors for missing packages, ffmpeg and old Python
   check_setup.py           verifies the install (Python 3.9+, packages, ffmpeg/ffprobe, optionally the server)
   resources.py             finds glossaries (./ then user folder), voices (./ then skill) and epubs
+  glossary_sources.py      follows shared glossary repositories (git) and layers the user's own glossary on top
   update_glossary.py       merges a book's pronunciations into a shared series glossary
   make-audiobook.sh        two-phase wrapper tying the above together
   requirements.txt         Python dependencies (ffmpeg/ffprobe come from the OS)
@@ -41,7 +42,8 @@ voices/                    shared voice profiles, one JSON per voice (tracked); 
                            (also read from ./voices in the working directory, which wins)
 (no glossaries/)           glossaries are NOT shipped: they are read from ./glossaries in the working directory, then
                            the user folder ~/.local/share/bardoro/glossaries ($BARDORO_HOME/glossaries); a public set
-                           is meant to live in its own repository. scripts/resources.py does the lookup, and the epub
+                           lives in rmayobre/book-glossaries, which users follow with `bardoro glossaries add` (copies go
+                           in <user folder>/sources). scripts/resources.py does the lookup, and the epub
                            is found in . or ./books
 books/                     source epubs (git-ignored; copyrighted)
 <outdir>/<slug>.m4b      finished audiobook; <outdir> is the current directory or --output-dir (git-ignored)
@@ -101,6 +103,10 @@ unless the user asks, because full runs take a long time.
   pronunciation; glossaries keep blank rows to record that a word was reviewed, and `update_glossary.py` copies them from
   a glossary but not from a `words.csv`, told apart by its `count` column). Several
   files can be given; later ones win. Replacement is whole-word, case-sensitive, longest match first.
+- **Shared glossaries:** never write to a downloaded copy in `sources/`; changes go to the user's own glossary, which is
+  layered on top (there a blank cancels the shared respelling). A book pins the version it first used in
+  `<slug>_work/shared-glossaries/`. Adding a repository applies nothing by itself. Fetch over https or ssh only, and read
+  only the CSV files and `glossaries.json`. The format is defined in `FORMAT.md` in rmayobre/book-glossaries.
 - **Speed vs. tempo:** keep the server `--speed` at 1.0 and use `--tempo` (ffmpeg) to slow delivery. Heavy server-side
   slowing and exaggerated voicepacks caused mispronunciations earlier.
 - **Voice settings** come from a flag, else the `--profile` JSON in `voices/`, else the built-in defaults in

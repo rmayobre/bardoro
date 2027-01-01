@@ -1,7 +1,7 @@
 {
   "name": "bardoro",
   "displayName": "Bardoro",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "description": "Turn an epub into a chaptered .m4b audiobook through your own Kokoro-FastAPI server, with corrected pronunciations for invented names.",
   "author": {
     "name": "rmayobre",
